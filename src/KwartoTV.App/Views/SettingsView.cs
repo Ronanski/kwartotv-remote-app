@@ -142,6 +142,13 @@ public sealed class SettingsView : PageBase
                     // YouTube and the music share one browser: it starts again with the new picture setting.
                     Tv.MusicPlayer.Stop(); KwartoTV.App.Services.WebAppWindow.YouTubeRenderMode = st.YouTubeRenderMode;
                     Shell.ShowToast("Applies the next time YouTube opens. Black boxes behind text or icons? Use Text fix, or Safe.");
+                }),
+                UiKit.ActionButton(st.YouTubeNoAv1 ? "YouTube video: VP9 (up to 1080p60)" : "YouTube video: Auto (may use AV1)", () =>
+                {
+                    st.YouTubeNoAv1 = !st.YouTubeNoAv1;
+                    Tv.SaveSettings(); Refresh();
+                    KwartoTV.App.Services.WebAppWindow.YouTubeNoAv1 = st.YouTubeNoAv1;
+                    Shell.ShowToast("Applies the next time YouTube opens. Live stream stuck at 480p? Use VP9.");
                 })));
 
         // ---- system
