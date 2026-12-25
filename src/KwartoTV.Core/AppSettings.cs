@@ -46,6 +46,12 @@ public sealed class AppSettings
     public int YouTubeRenderMode { get; set; } = 1;
     public static readonly string[] YouTubeRenderModes = { "Normal", "Text fix", "Safe" };
 
+    /// <summary>
+    /// YouTube is told this PC cannot play AV1, so it sends VP9 instead. Some live streams come in AV1, and when the
+    /// graphics card cannot decode AV1 YouTube caps them at 480p30; in VP9 the same stream plays at 1080p60. Default: on.
+    /// </summary>
+    public bool YouTubeNoAv1 { get; set; } = true;
+
     /// <summary>Extra browser switches for the YouTube window in each mode.</summary>
     public static string YouTubeBrowserArgs(int mode) => mode switch
     {

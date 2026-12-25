@@ -29,6 +29,37 @@ public sealed class WebAppWindow : Window
     /// <summary>Settings → YouTube picture (see AppSettings.YouTubeRenderMode), set by the shell.</summary>
     public static int YouTubeRenderMode { get; set; } = 1;
 
+    /// <summary>Settings → YouTube video: VP9 (see AppSettings.YouTubeNoAv1), set by the shell.</summary>
+    public static bool YouTubeNoAv1 { get; set; } = true;
+
+    /// <summary>
+    /// Hides AV1 from the page: MediaSource, MediaCapabilities and canPlayType answer no for av01, so YouTube picks VP9.
+    /// Without it, AV1 live streams on a graphics card with no AV1 decoder are capped at 480p30.
+    /// </summary>
+    public const string NoAv1Script = @"
+(function () {
+  if (window.__kwNoAv1) return; window.__kwNoAv1 = true;
+  function av1(t) { return typeof t === 'string' && /av01/i.test(t); }
+  try {
+    var ms = window.MediaSource;
+    if (ms && ms.isTypeSupported) { var its = ms.isTypeSupported.bind(ms); ms.isTypeSupported = function (t) { return av1(t) ? false : its(t); }; }
+  } catch (e) { }
+  try {
+    var mc = navigator.mediaCapabilities;
+    if (mc && mc.decodingInfo) {
+      var di = mc.decodingInfo.bind(mc);
+      mc.decodingInfo = function (c) {
+        if (c && c.video && av1(c.video.contentType)) return Promise.resolve({ supported: false, smooth: false, powerEfficient: false });
+        return di(c);
+      };
+    }
+  } catch (e) { }
+  try {
+    var cpt = HTMLMediaElement.prototype.canPlayType;
+    HTMLMediaElement.prototype.canPlayType = function (t) { return av1(t) ? '' : cpt.call(this, t); };
+  } catch (e) { }
+})();";
+
     /// <summary>The service whose sign-in can be done on the phone (PhoneSignIn), or null.</summary>
     public string? SignInService { get; init; }
 
@@ -248,6 +279,7 @@ public sealed class WebAppWindow : Window
             // The on-screen keyboard for text fields. YouTube TV has its own keyboard, so skip it there.
             if (Kind != ForegroundKind.YouTube) await core.AddScriptToExecuteOnDocumentCreatedAsync(WebTextTarget.PageScript);
             await core.AddScriptToExecuteOnDocumentCreatedAsync(NoForcedColorsScript);
+            if (Kind == ForegroundKind.YouTube && YouTubeNoAv1) await core.AddScriptToExecuteOnDocumentCreatedAsync(NoAv1Script);
             // What the video does (play, pause, a jump, the speed), for the log: shows that each remote button worked.
             await core.AddScriptToExecuteOnDocumentCreatedAsync(@"(function () { if (window.__kwVid) return; window.__kwVid = 1;
   ['play', 'pause', 'seeked', 'ratechange'].forEach(function (t) { document.addEventListener(t, function (e) {

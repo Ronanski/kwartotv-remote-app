@@ -51,6 +51,7 @@ public partial class MainWindow : Window, IShell
         _tv.Router.IsLocked = () => _locked;
         // YouTube and the music share one browser profile, which must start with the same switches.
         WebAppWindow.YouTubeRenderMode = _tv.Settings.YouTubeRenderMode;
+        WebAppWindow.YouTubeNoAv1 = _tv.Settings.YouTubeNoAv1;
         // Where the highlight goes on KwartoTV's own screens, for the log (shows that the remote's arrows worked).
         EventManager.RegisterClassHandler(typeof(FrameworkElement), Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((s, e) =>
         {
@@ -553,6 +554,7 @@ public partial class MainWindow : Window, IShell
         // Netflix and Bilibili can be signed in from the phone (PhoneSignIn).
         var signIn = profile == "netflix" ? "netflix" : profile == "web-bilibili" ? "bilibili" : null;
         WebAppWindow.YouTubeRenderMode = _tv.Settings.YouTubeRenderMode;
+        WebAppWindow.YouTubeNoAv1 = _tv.Settings.YouTubeNoAv1;
         AppPaths.LogLine($"web: open {name} ({profile})");
         var w = new WebAppWindow(url, profile, kind, userAgent, videoOnly) { Owner = this, SignInService = playerOnly ? null : signIn, PlayerOnly = playerOnly };
         if (kind == ForegroundKind.Netflix)
