@@ -73,10 +73,6 @@ public sealed class WindowsHostActions : IHostActions
             && ui.Invoke(shell.CloseScreensaver) && (cmd.StartsWith("nav.", StringComparison.Ordinal) || cmd.StartsWith("key.", StringComparison.Ordinal)))
             return;
 
-        // Play/pause, next and previous are the music's while the TV is locked (the lock screen shows the song) or when
-        // nothing else plays on the TV.
-        if (cmd is "media.playpause" or "media.next" or "media.prev" && ui.Invoke(() => shell.MusicMediaKey(cmd))) return;
-
         // The remote's keys are sent as key presses, and Windows gives key presses to the window in front. On a PC that
         // is also used for other things (a laptop with the TV as a second screen), that may be another program: put
         // KwartoTV in front first, so arrows, OK, Back, typing and play/pause always reach it.

@@ -133,7 +133,7 @@ fun RemoteScreen(vm: AppViewModel) {
     var tab by rememberSaveable { mutableStateOf(Tab.Remote) }
     var morePart by rememberSaveable { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
-    var pad by remember { mutableStateOf(PadMode.entries.getOrElse(vm.padKind) { PadMode.DPad }) }
+    var padMode by remember { mutableStateOf(PadMode.entries.getOrElse(vm.padKind) { PadMode.DPad }) }
     // Sign in to Netflix for the TV on the phone (from the menu, or when the TV asks).
     var signInFor by remember { mutableStateOf<String?>(null) }
     SignInForTv(vm, signInFor) { signInFor = null }
@@ -241,7 +241,7 @@ fun RemoteScreen(vm: AppViewModel) {
                 when (tab) {
                     Tab.Remote -> if (netflixWorkspace) NetflixWorkspace(vm, send, onBack = { netflixAway = true }, voice = say, openType = { client.askText() })
                         else RemoteTab(vm, send, onSignIn = { signInFor = it }, voice = say, openType = { client.askText() },
-                            openLock = { tab = Tab.Lock }, pad = pad, setPad = { pad = it; vm.padKind = it.ordinal },
+                            openLock = { tab = Tab.Lock }, pad = padMode, setPad = { padMode = it; vm.padKind = it.ordinal },
                             openNetflix = { netflixAway = false; send(Cmd.APP_NETFLIX, null) })
                     Tab.Channels -> ChannelsTab(vm, send)
                     Tab.Lock -> LockTab(vm, send)
