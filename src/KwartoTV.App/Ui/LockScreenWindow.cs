@@ -18,7 +18,7 @@ namespace KwartoTV.App.Ui;
 public sealed class LockScreenWindow : Window
 {
     private const double Ring = 540, Stroke = 3;
-    private static readonly Color Accent = Color.FromRgb(0xFF, 0x7A, 0x45);
+    private static readonly Color Accent = Color.FromRgb(0x9D, 0xB8, 0xFF);
     private static readonly Brush Soft = new SolidColorBrush(Color.FromArgb(0xEE, 0xFF, 0xFF, 0xFF));
     private static readonly Brush Dim = new SolidColorBrush(Color.FromArgb(0x8C, 0xFF, 0xFF, 0xFF));
     private static readonly Brush Faint = new SolidColorBrush(Color.FromArgb(0x4D, 0xFF, 0xFF, 0xFF));

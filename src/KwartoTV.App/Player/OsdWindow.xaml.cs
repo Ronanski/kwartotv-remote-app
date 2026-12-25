@@ -73,13 +73,13 @@ public partial class OsdWindow : Window
             var star = new TextBlock { Text = fav ? "★" : "", FontSize = 22, Margin = new Thickness(8, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(nameCol, 1); Grid.SetColumn(star, 2);
             row.Children.Add(n); row.Children.Add(nameCol); row.Children.Add(star);
-            var fg = on ? new SolidColorBrush(Color.FromRgb(0x1A, 0x0D, 0x05)) : Brushes.White;
-            n.Foreground = on ? fg : new SolidColorBrush(Color.FromRgb(0xFF, 0xB3, 0x6B));
-            name.Foreground = fg; now.Foreground = on ? fg : new SolidColorBrush(Color.FromRgb(0x9A, 0xA3, 0xB8)); star.Foreground = on ? fg : new SolidColorBrush(Color.FromRgb(0xFF, 0x7A, 0x45));
+            var fg = on ? new SolidColorBrush(Color.FromRgb(0x0A, 0x0B, 0x0F)) : Brushes.White;
+            n.Foreground = on ? fg : new SolidColorBrush(Color.FromRgb(0x9D, 0xB8, 0xFF));
+            name.Foreground = fg; now.Foreground = on ? fg : new SolidColorBrush(Color.FromRgb(0x9B, 0xA1, 0xAD)); star.Foreground = on ? fg : new SolidColorBrush(Color.FromRgb(0x3D, 0x7B, 0xFF));
             GuideRows.Children.Add(new Border
             {
                 Child = row, CornerRadius = new CornerRadius(12), Padding = new Thickness(0, 9, 0, 9),
-                Background = on ? new SolidColorBrush(Color.FromRgb(0xFF, 0x7A, 0x45)) : Brushes.Transparent,
+                Background = on ? Brushes.White : Brushes.Transparent,
             });
         }
         Guide.Visibility = Visibility.Visible;

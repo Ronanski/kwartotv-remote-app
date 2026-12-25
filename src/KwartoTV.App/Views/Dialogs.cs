@@ -214,7 +214,7 @@ public static class Dialogs
             b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 10, 0, 0);
             panel.Children.Add(b);
         }
-        Option("🌙  Sleep the PC", "Put the PC to sleep? You will need to wake it with its power button.", "Sleep", PowerActions.Sleep, false);
+        Option("Sleep the PC", "Put the PC to sleep? You will need to wake it with its power button.", "Sleep", PowerActions.Sleep, false);
         Option("↻  Restart the PC", "Restart the whole PC? KwartoTV will start again if it is set to start with Windows.", "Restart PC", PowerActions.Restart, true);
         Option("⏻  Shut down the PC", "Shut down the whole PC? You will need to switch it on by hand.", "Shut down PC", PowerActions.Shutdown, true);
         // Sleep timer: stops what plays and shows the clock when the time is up (also on the phone: Power tab).
@@ -228,7 +228,7 @@ public static class Dialogs
         });
         timer.HorizontalContentAlignment = HorizontalAlignment.Left; timer.Margin = new Thickness(0, 10, 0, 0);
         panel.Children.Add(timer);
-        Option("✕  Exit KwartoTV only", "Close the KwartoTV app? The PC stays on.", "Exit app", () => Application.Current.Shutdown(), false);
+        Option("Exit KwartoTV only", "Close the KwartoTV app? The PC stays on.", "Exit app", () => Application.Current.Shutdown(), false);
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 22, 0, 0), Children = { UiKit.ActionButton("Cancel", w.CloseDialog) } });
         w.ShowDialog(panel);
     }
@@ -255,7 +255,7 @@ public static class Dialogs
                 await w.ShowUpdatingNoticeAsync(info.Version);
                 Application.Current.Shutdown();
             }
-            else { status.Text = "⚠ " + err; status.Foreground = UiKit.B("Danger"); installBtn.IsEnabled = true; }
+            else { status.Text = err; status.Foreground = UiKit.B("Danger"); installBtn.IsEnabled = true; }
         });
         buttons.Children.Add(installBtn);
         buttons.Children.Add(UiKit.ActionButton("Later", w.CloseDialog));
@@ -276,14 +276,14 @@ public static class Dialogs
             panel.Children.Add(b);
         }
         Option("⭐  Free channel pack: PH, English & Filipino (movies, series, anime, kids, sports, news)", w.AddFreePack);
-        Option("📺  Pinoy Live: GMA, Kapamilya, TV5 and more on YouTube (only while they are live, not 24/7)", w.AddPinoyLive);
-        Option("🌐  Playlist link (https://…)", () => Form(w, "Playlist link", "Paste or type the address of an .m3u / .m3u8 playlist.",
+        Option("Pinoy Live: GMA, Kapamilya, TV5 and more on YouTube (only while they are live, not 24/7)", w.AddPinoyLive);
+        Option("Playlist link (https://…)", () => Form(w, "Playlist link", "Paste or type the address of an .m3u / .m3u8 playlist.",
             new[] { new Field("Name (optional)"), new Field("Link", "https://") }, "Add", v => { w.AddPlaylistSource(v[0], v[1], false); return null; }));
-        Option("📁  Playlist file (.m3u / .m3u8) on this PC", () => { var f = PickPlaylistFile(); if (f is not null) w.AddPlaylistSource(Path.GetFileNameWithoutExtension(f), f, false); });
-        Option("📋  Paste from the clipboard (link or playlist text)", () => AddFromClipboard(w));
-        Option("📺  One stream link (.m3u8, rtmp://, …)", () => Form(w, "One stream", "The address of a single live stream.",
+        Option("Playlist file (.m3u / .m3u8) on this PC", () => { var f = PickPlaylistFile(); if (f is not null) w.AddPlaylistSource(Path.GetFileNameWithoutExtension(f), f, false); });
+        Option("Paste from the clipboard (link or playlist text)", () => AddFromClipboard(w));
+        Option("One stream link (.m3u8, rtmp://, …)", () => Form(w, "One stream", "The address of a single live stream.",
             new[] { new Field("Channel name"), new Field("Stream link", "https://") }, "Add", v => { w.AddPlaylistSource(v[0], v[1], true); return null; }));
-        Option("📚  iptv-org public lists (countries, categories, languages)", w.AddIptvOrgPlaylist);
+        Option("iptv-org public lists (countries, categories, languages)", w.AddIptvOrgPlaylist);
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 20, 0, 0), Children = { UiKit.ActionButton("Cancel", w.CloseDialog) } });
         w.ShowDialog(panel);
     }
@@ -395,7 +395,7 @@ public static class Dialogs
         var right = new StackPanel { Width = 480 };
         right.Children.Add(new TextBlock { Text = "Pair a phone", FontSize = 32, FontWeight = FontWeights.Bold });
         if (tv.Server is null)
-            right.Children.Add(new TextBlock { Text = "⚠ " + tv.RemoteStatus + " Phones cannot connect until this is fixed.", FontSize = 18, Foreground = UiKit.B("Danger"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 6) });
+            right.Children.Add(new TextBlock { Text = tv.RemoteStatus + " Phones cannot connect until this is fixed.", FontSize = 18, Foreground = UiKit.B("Danger"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 6) });
         right.Children.Add(UiKit.Dimmed("Open the KwartoTV Remote app and scan the QR code, or type this code:", 18));
         right.Children.Add(pinText);
         right.Children.Add(timeText);

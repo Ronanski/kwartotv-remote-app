@@ -65,14 +65,14 @@ public sealed class ChannelPickerView : PageBase
         if (_all.Count == 0)
         {
             var err = Shell.Tv.ErrorFor(_playlistId);
-            Body.Children.Add(UiKit.Dimmed(err is null ? "No channels were found in this playlist." : "⚠ " + err, 20));
+            Body.Children.Add(UiKit.Dimmed(err is null ? "No channels were found in this playlist." : err, 20));
             Body.Children.Add(Row(UiKit.ActionButton("Reload", async () => { await Shell.Tv.LoadPlaylistAsync(_playlist); Shell.ShowChannelPicker(_playlistId); }),
                                   UiKit.ActionButton("Back", Shell.ShowSettings)));
             return;
         }
 
         var controls = new WrapPanel { Margin = new Thickness(0, 12, 0, 6) };
-        controls.Children.Add(UiKit.ActionButton(_query.Length == 0 ? "🔍  Search" : $"🔍  {_query}", OpenSearch));
+        controls.Children.Add(UiKit.ActionButton(_query.Length == 0 ? "Search" : $"Search: {_query}", OpenSearch));
         controls.Children.Add(UiKit.ActionButton("Group: " + (_group < 0 ? "All" : _groups[_group]), () => { _group = _group + 1 >= _groups.Count ? -1 : _group + 1; _limit = PageSize; Refresh(); }));
         controls.Children.Add(UiKit.ActionButton("Select all shown", () => { foreach (var c in Matches()) _selected.Add(c.Id); RenderList(); UpdateCount(); }));
         controls.Children.Add(UiKit.ActionButton("Clear shown", () => { foreach (var c in Matches()) _selected.Remove(c.Id); RenderList(); UpdateCount(); }));

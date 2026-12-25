@@ -297,7 +297,7 @@ public partial class MainWindow : Window, IShell
         if (space.Playlist is null || space.Channels.Count == 0) { ShowToast("No working channels in this space yet. Open Settings → Choose channels."); return; }
         var currentInSpace = space.Channels.Any(c => c.Number == _tv.Lineup.CurrentNumber);
         if (!currentInSpace) _tv.Lineup.TuneNumber(space.Channels[0].Number); else ShowLiveTv();
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => _player?.OpenGuide("📺 " + space.Playlist.Name));
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => _player?.OpenGuide(space.Playlist.Name));
     }
 
     /// <summary>A playlist link sent from the phone: added like any link, then the channel picker opens on the TV.</summary>
