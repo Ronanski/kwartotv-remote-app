@@ -50,7 +50,8 @@ public static class UiKit
     /// <summary>A heading plus one horizontal strip of cards. Left/Right moves inside it, Up/Down moves between strips.</summary>
     public static StackPanel Row(string title, IEnumerable<UIElement> tiles)
     {
-        var strip = new StackPanel { Orientation = Orientation.Horizontal };
+        // room around the cards for the selected one, which grows: on the strip, as a scroller cuts at its own padding
+        var strip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 12, 14, 16) };
         SmoothScroll.Attach(strip);
         foreach (var t in tiles) strip.Children.Add(t);
         var scroll = new ScrollViewer
@@ -58,7 +59,6 @@ public static class UiKit
             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = strip,
-            Padding = new Thickness(14, 12, 14, 16),
             Margin = new Thickness(-14, -6, -14, 0),
             Focusable = false,
         };

@@ -57,7 +57,7 @@ public sealed class ChannelPickerView : PageBase
 
     private void Build()
     {
-        Body.Children.Add(new TextBlock { Text = "Choose channels", FontSize = 40, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 8, 0, 0) });
+        Body.Children.Add(new TextBlock { Text = "Choose channels", FontFamily = UiKit.DisplayFont, FontSize = 36, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
         Body.Children.Add(UiKit.Dimmed($"{_playlist.Name}  ·  {_all.Count} channels found. Press OK on a channel to add or remove it. ▶ plays it so you can test it.", 18));
         _count = new TextBlock { FontSize = 20, Foreground = UiKit.B("Accent"), Margin = new Thickness(0, 8, 0, 0) };
         Body.Children.Add(_count);

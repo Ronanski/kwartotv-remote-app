@@ -141,7 +141,7 @@ public sealed class HomeView : PageBase
     {
         var box = new Border
         {
-            Height = 236, CornerRadius = new CornerRadius(20), Margin = new Thickness(0, 12, 0, 0), Padding = new Thickness(48, 36, 48, 32),
+            MinHeight = 264, CornerRadius = new CornerRadius(20), Margin = new Thickness(0, 12, 0, 0), Padding = new Thickness(48, 32, 48, 20),
             Background = new LinearGradientBrush(Color.FromRgb(0x18, 0x1D, 0x2B), Color.FromRgb(0x12, 0x14, 0x1A), 0),
             BorderBrush = UiKit.B("Hairline"), BorderThickness = new Thickness(1),
         };
