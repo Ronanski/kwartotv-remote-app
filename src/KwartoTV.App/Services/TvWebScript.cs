@@ -253,19 +253,58 @@ public static class TvWebScript
     var a = nfTarget(item), h = (a.getAttribute && a.getAttribute('href')) || '', m = /\/(?:watch|title)\/(\d+)/.exec(h);
     return m ? m[1] : ((a.getAttribute && a.getAttribute('aria-label')) || (item.innerText || item.textContent || '')).trim().slice(0, 80);
   }
-  function nfAfterSlide(rowId, pick) {
+  // For the log: what a row looks like where the edge failed (its classes, and anything that may be its arrow).
+  function nfDiag(what, row, item) {
+    try {
+      var bits = [], n = 0;
+      if (row) Array.prototype.forEach.call(row.querySelectorAll('*'), function (el) {
+        if (n > 14) return;
+        var c = String(el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className || '');
+        var lab = (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('role') || '');
+        if (/handle|next|prev|arrow|more|slide|scroll/i.test(c + ' ' + lab) && !/slider-item|boxart|title-card/i.test(c)) { n++; bits.push(el.tagName + '.' + c.trim().split(/\s+/).slice(0, 3).join('.') + (lab.trim() ? '[' + lab.trim().slice(0, 30) + ']' : '')); }
+      });
+      window.chrome.webview.postMessage('netflix:edge ' + what + ' | item=' + (item ? String(item.className).slice(0, 60) : '-') +
+        ' | row=' + (row ? row.tagName + '#' + (row.id || '') + '.' + String(row.className).trim().split(/\s+/).slice(0, 2).join('.') : '-') + ' | ' + bits.join(' , '));
+    } catch (x) { }
+  }
+  function nfKeys(row) { return nfVisible(row).map(nfKey).join('|'); }
+  // The row after a slide: the same element if Netflix kept it, else found again by its id or its place in the list.
+  function nfRowAgain(row, id, ctx) {
+    if (row && row.isConnected) return row;
+    if (id && document.getElementById(id)) return document.getElementById(id);
+    if (ctx) { var r = document.querySelector('[data-list-context=' + JSON.stringify(ctx) + ']'); if (r) return r; }
+    return null;
+  }
+  function nfAfterSlide(row, before, pick) {
+    var id = row.id, outer = row.closest('[data-list-context]'), ctx = outer ? outer.getAttribute('data-list-context') : null;
     nfBusy = Date.now() + 1200;
     setTimeout(function () {
       nfBusy = 0;
-      var row = rowId ? document.getElementById(rowId) : null; if (!row) return;
-      var items = nfVisible(row); if (!items.length) return;
+      var r = nfRowAgain(row, id, ctx); if (!r) { nfDiag('row gone after slide', null, null); return; }
+      if (nfKeys(r) === before) nfDiag('did not slide', r, nfItem(cur));
+      var items = nfVisible(r); if (!items.length) return;
       var it = pick(items); if (it) focus(nfTarget(it));
     }, 800);
   }
+  var NF_NEXT = 'span.handleNext, .handleNext, .handle.next, [class*=handleNext], button[aria-label*=""next"" i], [role=button][aria-label*=""next"" i], [aria-label*=""more titles"" i], [aria-label*=""see more"" i]';
+  var NF_PREV = 'span.handlePrev, .handlePrev, .handle.prev, [class*=handlePrev], button[aria-label*=""previous"" i], [role=button][aria-label*=""previous"" i], [aria-label*=""see previous"" i]';
   function nfHandle(row, dir) {
-    var h = row.querySelector(dir === 'right' ? 'span.handleNext, .handleNext' : 'span.handlePrev, .handlePrev');
-    if (!h || h.disabled || h.getAttribute('aria-disabled') === 'true' || /disabled/i.test(String(h.className))) return null;
-    return h;
+    // the arrow can sit in the row's slider or one level out (the whole lolomo row)
+    var boxes = [row, row.closest('.lolomoRow'), row.closest('[data-list-context]')];
+    for (var i = 0; i < boxes.length; i++) {
+      if (!boxes[i]) continue;
+      var h = boxes[i].querySelector(dir === 'right' ? NF_NEXT : NF_PREV);
+      if (h && !h.disabled && h.getAttribute('aria-disabled') !== 'true' && !/disabled/i.test(String(h.className))) return h;
+    }
+    return null;
+  }
+  // Press the row's arrow like a mouse does: Netflix shows (and arms) the arrows only while the pointer is over the row.
+  function nfPress(row, h) {
+    var r = rectOf(h), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    var o = { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y, button: 0 };
+    try { [row.closest('.lolomoRow') || row, h].forEach(function (t) { t.dispatchEvent(new MouseEvent('mouseover', o)); t.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false, clientX: x, clientY: y })); t.dispatchEvent(new MouseEvent('mousemove', o)); }); } catch (x) { }
+    try { h.dispatchEvent(new PointerEvent('pointerdown', o)); h.dispatchEvent(new MouseEvent('mousedown', o)); h.dispatchEvent(new PointerEvent('pointerup', o)); h.dispatchEvent(new MouseEvent('mouseup', o)); } catch (x) { }
+    h.click();
   }
   function nfStep(dir) {
     var item = nfItem(cur); if (!item || nfPos(item) < 0) return null;
@@ -275,7 +314,7 @@ public static class TvWebScript
     var next = dir === 'right' ? item.nextElementSibling : item.previousElementSibling;
     if (next && !/slider-item-/.test(next.className || '')) next = null;
     var h = nfHandle(row, dir);
-    if (!next && !h) return false;   // the row's very end
+    if (!next && !h) { nfDiag('no arrow ' + dir, row, item); return false; }   // the row's very end (or an arrow not found)
     var edge = !next || nfPos(next) < 0;
     if (!edge) {
       var after = dir === 'right' ? next.nextElementSibling : next.previousElementSibling, nr = rectOf(next);
@@ -285,11 +324,11 @@ public static class TvWebScript
         (dir === 'right' ? nr.right > window.innerWidth - (h ? rectOf(h).width * 0.5 : 2) : nr.left < (h ? rectOf(h).width * 0.5 : 2));
     }
     if (!edge || !h) { if (next) { focus(nfTarget(next)); return true; } return false; }
-    var want = next ? nfKey(next) : null, was = nfKey(item);
-    h.click();
+    var want = next ? nfKey(next) : null, was = nfKey(item), before = nfKeys(row);
+    nfPress(row, h);
     // after the slide (Netflix rebuilds the titles): the title that was next, found again by its number; else the one
     // after the title that had the highlight; else the first full title (sliding right) or the last full one (left)
-    nfAfterSlide(row.id, function (items) {
+    nfAfterSlide(row, before, function (items) {
       var byKey = function (k) { return items.filter(function (x) { return nfKey(x) === k; }); };
       var sorted = items.slice().sort(function (a, b) { return nfPos(a) - nfPos(b); });
       if (want) {
