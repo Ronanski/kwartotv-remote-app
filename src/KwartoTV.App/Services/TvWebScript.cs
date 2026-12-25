@@ -393,8 +393,113 @@ public static class TvWebScript
     });
     return bd < Math.max(120, r.width) ? best : null;
   }
+  // Netflix's newer pages: the class names are scrambled (default-ltr-...-cache-...), so a row is known by its shape: the
+  // biggest box around the highlighted title that is still about one title high. Nothing here depends on a name.
+  function geoRow(el) {
+    var h = rectOf(el).height, best = null;
+    for (var b = el.parentElement; b && b !== document.body; b = b.parentElement) {
+      var r = rectOf(b);
+      if (r.height > Math.max(h * 2.4, h + 120)) break;
+      if (r.width > window.innerWidth * 0.5) best = b;
+    }
+    return best;
+  }
+  // The row's titles from left to right, also those out of view or hidden from screen readers.
+  function geoTitles(row) {
+    var a = rectOf(cur), l = Array.prototype.filter.call(row.querySelectorAll(SEL), function (el) {
+      if (el === cur) return true;
+      if (el.contains(cur) || cur.contains(el)) return false;
+      var r = rectOf(el);
+      return r.width > a.width * 0.6 && r.height > a.height * 0.6 && r.top < a.bottom - a.height * 0.4 && r.bottom > a.top + a.height * 0.4;
+    });
+    l = l.filter(function (el) { return !l.some(function (o) { return o !== el && o.contains(el); }); });
+    return l.sort(function (x, y) { return rectOf(x).left - rectOf(y).left; });
+  }
+  function geoClip(row) {
+    var left = Math.max(0, rectOf(row).left), right = Math.min(window.innerWidth, rectOf(row).right);
+    for (var b = cur.parentElement; b && row.contains(b); b = b.parentElement)
+      if (getComputedStyle(b).overflowX !== 'visible') { left = Math.max(left, rectOf(b).left); right = Math.min(right, rectOf(b).right); }
+    return { left: left, right: right };
+  }
+  function geoShown(el, c) { var r = rectOf(el); return r.width > 0 && r.left >= c.left - 6 && r.right <= c.right + 6; }
+  // The arrow: a narrow button at the row's edge, whatever its name or language.
+  function geoArrow(row, dir) {
+    var a = rectOf(cur), c = geoClip(row), best = null, bd = 1e9;
+    Array.prototype.forEach.call(row.querySelectorAll('button,[role=button],[tabindex]'), function (el) {
+      if (el === cur || el.contains(cur) || cur.contains(el) || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
+      var r = rectOf(el), mid = r.left + r.width / 2, y = r.top + r.height / 2;
+      if (r.width < 8 || r.width > Math.max(90, a.width * 0.55) || y < a.top || y > a.bottom) return;
+      var d = Math.abs(mid - (dir === 'right' ? c.right : c.left));
+      if (d < Math.max(80, window.innerWidth * 0.06) && d < bd) { bd = d; best = el; }
+    });
+    return best;
+  }
+  function geoKey(el) { return el.getAttribute('href') || el.getAttribute('data-uia') || el.getAttribute('aria-label') || (el.textContent || '').trim().slice(0, 60); }
+  var geoBusy = false;
+  function geoLog(what, row) {
+    var tag = function (e) { var r = rectOf(e), st = getComputedStyle(e); return e.tagName.toLowerCase() + '[' + (e.getAttribute('data-uia') || e.getAttribute('aria-label') || '').slice(0, 24) + ' ' + [r.left, r.top, r.width, r.height].map(Math.round).join(',') + ' ' + st.overflowX + (st.transform !== 'none' ? ' tr' : '') + ' ' + e.scrollWidth + '/' + e.clientWidth + ' n' + e.children.length + ']'; };
+    try {
+      var up = [], b = cur; for (; b && up.length < 9; b = b.parentElement) { up.push(tag(b)); if (b === row) break; }
+      var btn = Array.prototype.filter.call(row.querySelectorAll('button,[role=button]'), function (e) { return !cur.contains(e); }).slice(-6).map(tag);
+      window.chrome.webview.postMessage('netflix:row ' + what + ' | ' + up.join(' < ') + ' | buttons ' + btn.join(' '));
+    } catch (x) { }
+  }
+  // Left/Right in such a row. When the next title is out of view the row is moved one way after another (its scroller,
+  // its arrow, bringing the title into view) until the titles really moved. False: nothing to do here.
+  function geoStep(dir) {
+    if (geoBusy) return true;
+    var row = geoRow(cur); if (!row) return false;
+    var list = geoTitles(row), i = list.indexOf(cur), next = list[i + (dir === 'right' ? 1 : -1)] || null, clip = geoClip(row);
+    if (list.length < 3 || (next && geoShown(next, clip) && !covered(next))) return false;
+    if (!next && pick(dir)) return false;
+    var was = cur, x0 = rectOf(cur).left, seen = list.filter(function (t) { return geoShown(t, clip); }).map(geoKey), sign = dir === 'right' ? 1 : -1;
+    var boxes = []; for (var b = cur.parentElement; b && row.contains(b); b = b.parentElement) if (b.scrollWidth > b.clientWidth + 8) boxes.push(b);
+    function scrollIt(kind) {
+      return function () {
+        var done = false;
+        boxes.forEach(function (b) {
+          if (done || kind.test(getComputedStyle(b).overflowX) === false) return;
+          var p = b.scrollLeft, br = rectOf(b), by = next ? (dir === 'right' ? rectOf(next).left - br.left - rectOf(cur).width * 0.3 : rectOf(next).right - br.right + rectOf(cur).width * 0.3) : sign * b.clientWidth * 0.8;
+          b.scrollTo({ left: p + by, behavior: 'instant' }); done = Math.abs(b.scrollLeft - p) > 4;
+        });
+        return done;
+      };
+    }
+    var ways = [['scroll', scrollIt(/auto|scroll/)], ['arrow', function () { var h = geoArrow(row, dir); if (!h) return false; nfPress(row, h); cur = was; return true; }],
+      ['hidden scroll', scrollIt(/hidden|clip/)], ['into view', function () { if (!next) return false; next.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' }); return true; }]];
+    function moved() { return !was.isConnected || Math.abs(rectOf(was).left - x0) > 8 || (next && next.isConnected && geoShown(next, geoClip(row)) && !covered(next)); }
+    function land(way) {
+      geoBusy = false;
+      if (cur !== was && was.isConnected) return;   // the highlight was moved meanwhile
+      var base = was.isConnected ? was : null, r = row.isConnected ? row : null;
+      if (next && next.isConnected && rectOf(next).width > 0 && rectOf(next).right > 0 && rectOf(next).left < window.innerWidth) { focus(next); return; }
+      var pool = candidates().filter(function (e) { var q = rectOf(e); return (r ? r.contains(e) : q.top < lastRect.bottom && q.bottom > lastRect.top) && q.left >= 0 && q.right <= window.innerWidth && q.height > lastRect.height * 0.6 && e !== base; });
+      pool.sort(function (m, n) { return (rectOf(m).left - rectOf(n).left) * sign; });
+      var fresh = pool.filter(function (e) { return seen.indexOf(geoKey(e)) < 0; })[0];
+      if (base && fresh && (rectOf(fresh).left - rectOf(base).left) * sign <= 0) fresh = null;
+      if (fresh) focus(fresh);
+      else if (base) { if (dir === 'left') openMenu(); else focus(base); }   // the row's very end
+      else if (pool[0]) focus(pool[0]);
+    }
+    function go(k) {
+      if (cur !== was && was.isConnected) { geoBusy = false; return; }
+      if (k >= ways.length) {
+        geoBusy = false; geoLog(dir + ' did not move, next ' + (next ? 'known' : 'none'), row);
+        if (dir === 'left' && !next) openMenu();
+        return;
+      }
+      if (!ways[k][1]()) { go(k + 1); return; }
+      var n = 0; (function wait() { if (moved()) setTimeout(function () { land(ways[k][0]); }, ways[k][0] === 'arrow' ? 600 : 60); else if (++n > 7) go(k + 1); else setTimeout(wait, 100); })();
+    }
+    geoBusy = true;
+    // the arrows may appear only while the pointer is over the row
+    try { var o = { bubbles: true, clientX: x0 + 20, clientY: rectOf(cur).top + 20 }; cur.dispatchEvent(new MouseEvent('mouseover', o)); cur.dispatchEvent(new MouseEvent('mousemove', o)); } catch (x) { }
+    setTimeout(function () { go(0); }, 90);
+    return true;
+  }
   function rowStep(dir) {
     if (!cur) return false;
+    if (NF && !cur.closest(ROWS)) return geoStep(dir);
     if (NF) { var nf = nfStep(dir); if (nf !== null) return nf; }
     var row = cur.closest(ROWS);
     if (!row) return false;
