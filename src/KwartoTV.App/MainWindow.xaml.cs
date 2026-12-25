@@ -49,7 +49,6 @@ public partial class MainWindow : Window, IShell
         _host.Attach(this);
         // While the clock lock screen is up, the remote can only unlock it (and use volume and power).
         _tv.Router.IsLocked = () => _locked;
-        // YouTube and the music share one browser profile, which must start with the same switches.
         WebAppWindow.YouTubeRenderMode = _tv.Settings.YouTubeRenderMode;
         WebAppWindow.YouTubeNoAv1 = _tv.Settings.YouTubeNoAv1;
         // Where the highlight goes on KwartoTV's own screens, for the log (shows that the remote's arrows worked).
@@ -117,10 +116,7 @@ public partial class MainWindow : Window, IShell
             _tv.StartGuide();
             await _tv.RefreshChannelsAsync();
         };
-        Closed += (_, _) => { _tv.MusicPlayer.Stop(); CloseWeb(); _player?.Close(); _tv.Apps.Close(); _tv.Dispose(); };
-        // The song on the lock screen and on the phones.
-        _tv.MusicPlayer.Changed += s => { _lock?.SetMusic(s); _tv.Server?.Broadcast(KwartoTV.Core.Music.StateMessage(s)); };
-        _tv.MusicPlayer.Results += (q, tracks, failed) => _tv.Server?.Broadcast(KwartoTV.Core.Music.ResultsMessage(q, tracks, failed));
+        Closed += (_, _) => { CloseWeb(); _player?.Close(); _tv.Apps.Close(); _tv.Dispose(); };
     }
 
     public TvServices Tv => _tv;
@@ -203,8 +199,6 @@ public partial class MainWindow : Window, IShell
         {
             "Library" => new LibraryView(this),
             "Settings" => new SettingsView(this),
-            "Bilibili" => _bilibili ??= new BilibiliView(this),
-            "Music" => _musicView ??= new MusicView(this),
             _ => new HomeView(this),
         };
         Page.Content = _current;
@@ -214,7 +208,7 @@ public partial class MainWindow : Window, IShell
             _navButtons[i].Tag = on ? "current" : null;   // the page shown: a soft accent pill (see the Pill style)
         }
         // After the page has drawn (and redrawn its rows): the item last used on it, or its first item. Focusing
-        // earlier let the redraw move the highlight elsewhere (Bilibili opened on its Reload button).
+        // earlier let the redraw move the highlight elsewhere (a page opened on its Reload button).
         var shown = _current;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { if (ReferenceEquals(_current, shown)) shown?.FocusFirstOrLast(); });
         // Once more after the page has drawn (a redraw can move the highlight), but only if no key was pressed meanwhile.
@@ -259,7 +253,7 @@ public partial class MainWindow : Window, IShell
     public void PreviewChannel(Channel ch)
     {
         if (!MpvPlayer.IsAvailable()) { ShowToast("Video engine (libmpv-2.dll) is missing. Reinstall KwartoTV."); return; }
-        CloseWeb(); _tv.Apps.Close(); _tv.MusicPlayer.Pause();
+        CloseWeb(); _tv.Apps.Close();
         _player ??= new PlayerWindow(_tv, this);
         _player.PlayPreview(ch);
     }
@@ -333,7 +327,7 @@ public partial class MainWindow : Window, IShell
     private void OpenPlayerLive(Channel ch)
     {
         if (!MpvPlayer.IsAvailable()) { ShowToast("Video engine (libmpv-2.dll) is missing. Reinstall KwartoTV."); return; }
-        _tv.MusicPlayer.Pause();
+       
         _player ??= new PlayerWindow(_tv, this);
         _player.PlayLive(ch, _tv.Lineup.CurrentNumber);
     }
@@ -341,7 +335,7 @@ public partial class MainWindow : Window, IShell
     public void PlayFiles(IReadOnlyList<LibraryItem> items, int index)
     {
         if (!MpvPlayer.IsAvailable()) { ShowToast("Video engine (libmpv-2.dll) is missing. Reinstall KwartoTV."); return; }
-        CloseWeb(); _tv.Apps.Close(); _tv.MusicPlayer.Pause();
+        CloseWeb(); _tv.Apps.Close();
         _player ??= new PlayerWindow(_tv, this);
         _player.PlayFiles(items, index);
     }
@@ -361,7 +355,7 @@ public partial class MainWindow : Window, IShell
         if (_tv.Settings.NetflixPreferApp && appId is not null && NetflixLocatorIsSafe(appId))
         {
             AppPaths.LogLine("app: Netflix (official app)");
-            _tv.Apps.Close(); CloseWeb(); PrepareExternal(); _tv.MusicPlayer.Pause();
+            _tv.Apps.Close(); CloseWeb(); PrepareExternal();
             ShowToast("Opening the Netflix app… On the phone: arrows and OK, or the Touchpad. Keys tab to type.");
             if (!_tv.Apps.LaunchNetflix(appId)) ShowToast(_tv.Apps.LastError ?? "Could not open Netflix.");
             return;
@@ -397,10 +391,9 @@ public partial class MainWindow : Window, IShell
     /// </summary>
     public void OpenCatalogApp(CatalogApp app)
     {
-        if (app.Id == "ytmusic") { LaunchYouTubeMusic(); return; }
         if (_tv.InstalledApps.TryGetValue(app.Id, out var appId))
         {
-            _tv.Apps.Close(); CloseWeb(); PrepareExternal(); _tv.MusicPlayer.Pause();
+            _tv.Apps.Close(); CloseWeb(); PrepareExternal();
             ShowToast($"Opening {app.Name}…");
             AppPaths.LogLine($"app: {app.Name} (installed)");
             if (!_tv.Apps.LaunchStoreApp(appId)) ShowToast(_tv.Apps.LastError ?? $"Could not open {app.Name}.");
@@ -408,45 +401,6 @@ public partial class MainWindow : Window, IShell
         }
         AppPaths.LogLine($"app: {app.Name} (in KwartoTV)");
         LaunchWeb(new WebTile("app-" + app.Id, app.Name, app.WebUrl));
-    }
-
-    /// <summary>
-    /// YouTube Music's website on the TV screen, in the same saved profile as the music the phone plays: signing in here
-    /// once (Google's sign-in; type with the phone) signs that music in too (Premium: no ads).
-    /// </summary>
-    public void OpenYouTubeMusic(bool signIn)
-    {
-        _tv.MusicPlayer.Stop();
-        var url = signIn ? "https://accounts.google.com/ServiceLogin?service=youtube&continue=" + Uri.EscapeDataString("https://music.youtube.com/") : KwartoTV.Core.Music.Home;
-        AppPaths.LogLine("music: open YouTube Music" + (signIn ? " (sign in)" : ""));
-        OpenWeb(url, "music", ForegroundKind.Web, null, "YouTube Music", () =>
-        {
-            ShowToast("Could not open YouTube Music: Microsoft Edge WebView2 is missing.");
-            return true;
-        });
-        if (!signIn) return;
-        ShowToast("Sign in to YouTube Music once (the phone opens its keyboard for each box). After that the music has no ads with Premium.");
-        // Signed in: Google sends the page on to YouTube Music. Close the sign-in by itself and go back to the music screen.
-        if (_web is { } win)
-        {
-            var done = false;
-            win.Navigated += url =>
-            {
-                if (done || !url.StartsWith("https://music.youtube.com", StringComparison.OrdinalIgnoreCase)) return;
-                done = true;
-                AppPaths.LogLine("music: signed in to YouTube Music");
-                _tv.Settings.YouTubeMusicSignedIn = true; _tv.SaveSettings();
-                Dispatcher.BeginInvoke(async () =>
-                {
-                    await Task.Delay(1500);
-                    if (!ReferenceEquals(_web, win)) return;
-                    CloseWeb();
-                    LaunchYouTubeMusic();
-                    ShowToast("Signed in to YouTube Music. Pick a song: no ads with Premium.");
-                    _tv.Server?.Broadcast(System.Text.Json.JsonSerializer.Serialize(new { type = "signin", service = "ytmusic", name = "YouTube Music", done = true }));
-                });
-            };
-        }
     }
 
     /// <summary>Redraws the page on screen (after a setting changed).</summary>
@@ -469,31 +423,6 @@ public partial class MainWindow : Window, IShell
         });
     }
 
-    /// <summary>
-    /// Bilibili (anime, dramas, with English subtitles) as KwartoTV's own TV screen: rows of posters, arrows and OK.
-    /// The page is kept, so Back from an episode returns to the same place in the rows.
-    /// </summary>
-    private BilibiliView? _bilibili;
-    private MusicView? _musicView;
-
-    /// <summary>YouTube Music as KwartoTV's own screen (rows of songs, now playing, search).</summary>
-    public void LaunchYouTubeMusic()
-    {
-        CloseDialog(); _player?.Hide(); CloseWeb(); _tv.Apps.Close();
-        if (_currentName != "Music") Navigate("Music");
-        Native.BringToFront(Handle); Activate();
-    }
-    public void LaunchBilibili()
-    {
-        CloseDialog(); _player?.Hide(); CloseWeb(); _tv.Apps.Close();
-        if (_currentName != "Bilibili") Navigate("Bilibili");
-        Native.BringToFront(Handle); Activate();
-    }
-
-    /// <summary>The Bilibili website itself, inside KwartoTV with TV-style navigation (sign-in, account pages).</summary>
-    public void LaunchBilibiliWebsite() => LaunchWeb(new WebTile("bilibili", "Bilibili", AppLaunchPlans.BilibiliUrl));
-
-    /// <summary>Plays a show or video picked on the Bilibili screen: only its video, fullscreen; Back returns to the rows.</summary>
     /// <summary>A search said or typed on the phone ("app|words"): opens that app on its results.</summary>
     public void Search(string arg)
     {
@@ -510,15 +439,6 @@ public partial class MainWindow : Window, IShell
                 else OpenWeb(url, "youtube", ForegroundKind.YouTube, WebAppWindow.TvUserAgent, "YouTube", () => _tv.Apps.LaunchYouTube());
                 break;
             }
-            case "bilibili":
-                LaunchBilibili();
-                (_bilibili ??= new BilibiliView(this)).SearchFor(q);
-                break;
-            case "music":
-                LaunchYouTubeMusic();
-                (_musicView ??= new MusicView(this)).SearchFor(q);
-                _tv.MusicPlayer.Search(q);   // the songs also go to the phone's Music tab
-                break;
             case "channels":
                 if (_player is not { IsVisible: true }) { ShowLiveTv(); Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => _player?.SearchChannels(q)); }
                 else _player.SearchChannels(q);
@@ -533,26 +453,16 @@ public partial class MainWindow : Window, IShell
         return true;
     }
 
-    public void PlayBilibili(BiliItem item)
-    {
-        AppPaths.LogLine($"bilibili: play {item.Title} {item.PlayUrl}");
-        OpenWeb(item.PlayUrl, "web-bilibili", ForegroundKind.Web, null, item.Title, () =>
-        {
-            ShowToast("Could not open Bilibili: Microsoft Edge WebView2 is missing.");
-            return true;
-        }, playerOnly: true);
-    }
-
     /// <summary>Opens a site fullscreen inside KwartoTV. If the embedded browser is not available, uses an external browser window.</summary>
     private void OpenWeb(string url, string profile, ForegroundKind kind, string? userAgent, string name, Func<bool> browserFallback, bool videoOnly = false, bool playerOnly = false)
     {
         PrepareExternal();
         _tv.Apps.Close();
         CloseWeb();
-        _tv.MusicPlayer.Pause();
+       
         ShowToast($"Opening {name}…");
-        // Netflix and Bilibili can be signed in from the phone (PhoneSignIn).
-        var signIn = profile == "netflix" ? "netflix" : profile == "web-bilibili" ? "bilibili" : null;
+        // Netflix can be signed in from the phone (PhoneSignIn).
+        var signIn = profile == "netflix" ? "netflix" : null;
         WebAppWindow.YouTubeRenderMode = _tv.Settings.YouTubeRenderMode;
         WebAppWindow.YouTubeNoAv1 = _tv.Settings.YouTubeNoAv1;
         AppPaths.LogLine($"web: open {name} ({profile})");
@@ -574,8 +484,24 @@ public partial class MainWindow : Window, IShell
             _tv.Server?.Broadcast(PhoneSignIn.Message(svc, done: false));
             ShowToast($"Not signed in to {svc.Name}. Sign in on your phone: the KwartoTV Remote app shows the sign-in page.");
         };
-        if (playerOnly) w.HomeRequested += () => { CloseWeb(); if (_currentName != "Bilibili") Navigate("Bilibili"); Native.BringToFront(Handle); Activate(); _current?.FocusFirstOrLast(); };
-        else w.HomeRequested += GoHome;
+        w.HomeRequested += GoHome;
+        if (kind == ForegroundKind.YouTube && !videoOnly)
+        {
+            // YouTube's search screen: the phone's keyboard opens (its own TV keyboard stays for the remote's arrows).
+            YouTubeSearchTarget? yt = null;
+            w.RouteChanged += route =>
+            {
+                if (!ReferenceEquals(_web, w)) return;
+                var searching = route.StartsWith("#/search", StringComparison.OrdinalIgnoreCase);
+                if (searching && yt is null)
+                {
+                    yt = new YouTubeSearchTarget(q => Search("youtube|" + q));
+                    TextBridge.Begin(yt, "web-search", "Search YouTube");
+                }
+                else if (!searching && yt is not null) { TextBridge.End(yt); yt = null; }
+            };
+            w.Closed += (_, _) => { if (yt is not null) { TextBridge.End(yt); yt = null; } };
+        }
         w.ChannelUp += () => _tv.Lineup.Next();
         w.ChannelDown += () => _tv.Lineup.Previous();
         w.Failed += _ => Dispatcher.BeginInvoke(() =>
@@ -587,6 +513,27 @@ public partial class MainWindow : Window, IShell
         _web = w;
         w.Show();
         Native.BringToFront(new WindowInteropHelper(w).Handle);
+    }
+
+    /// <summary>
+    /// Text from the phone when no text box is waiting on the TV: a search on YouTube, Netflix or the channel list (on
+    /// Go), or the focused field of a website. False when nothing on the TV can take text.
+    /// </summary>
+    public bool TypeFromPhone(string text, bool submit)
+    {
+        var q = text.Trim();
+        AppPaths.LogLine($"keyboard: phone sent {text.Length} chars{(submit ? " + go" : "")} (no box waiting)");
+        if (_web is { IsVisible: true } w)
+        {
+            switch (w.Kind)
+            {
+                case ForegroundKind.YouTube: if (submit && AppSearch.IsQuery(q)) Search("youtube|" + q); return true;
+                case ForegroundKind.Netflix: if (submit && AppSearch.IsQuery(q)) Netflix("netflix.search", q); return true;
+                default: w.TypeIntoPage(text, submit); return true;
+            }
+        }
+        if (_player is { IsVisible: true } p) { if (submit && AppSearch.IsQuery(q)) p.SearchChannels(q); return true; }
+        return false;
     }
 
     private void CloseWeb()
@@ -851,8 +798,6 @@ public partial class MainWindow : Window, IShell
         AppPaths.LogLine("screen: screensaver");
         var s = new LockScreenWindow(this, _tv.Settings, screensaver: true);
         _saver = s;
-        s.SetMusic(_tv.MusicPlayer.State);
-        s.MusicKey += cmd => Music(cmd, null);
         s.Dismissed += () => { if (ReferenceEquals(_saver, s)) { _saver = null; Activate(); _current?.FocusFirstOrLast(); } };
         s.Show(); s.Activate();
     }
@@ -978,7 +923,6 @@ public partial class MainWindow : Window, IShell
     private void SleepNow()
     {
         AppPaths.LogLine("sleep timer: time is up");
-        _tv.MusicPlayer.Stop();
         GoHome();
         ScreenOff();
     }
@@ -1004,8 +948,6 @@ public partial class MainWindow : Window, IShell
         Window tvWindow = _player is { IsVisible: true } p ? p : _web is { IsVisible: true } w ? w : this;
         var l = new LockScreenWindow(tvWindow, _tv.Settings);
         _lock = l;
-        l.SetMusic(_tv.MusicPlayer.State);
-        l.MusicKey += cmd => Music(cmd, null);
         l.Show();
         l.Activate();
         // The PC must not go to sleep behind the clock (the phone could not reach it to unlock), and the clock stays on screen.
@@ -1029,66 +971,17 @@ public partial class MainWindow : Window, IShell
         else { Native.BringToFront(Handle); Activate(); }
     }
 
-    /// <summary>
-    /// The remote's play/pause, next and previous go to the music while the TV is locked, or when nothing else is playing
-    /// on the TV. Returns false when they are for the player or an app instead.
-    /// </summary>
-    public bool MusicMediaKey(string cmd)
-    {
-        var m = _tv.MusicPlayer;
-        if (!m.State.On) return false;
-        if (!_locked && (_player is { IsVisible: true } || _web is { IsVisible: true } || _tv.Apps.IsRunning)) return false;
-        switch (cmd)
-        {
-            case "media.playpause": m.PlayPause(); return true;
-            case "media.next": m.Next(); return true;
-            case "media.prev": m.Previous(); return true;
-            default: return false;
-        }
-    }
-
-    public void Music(string cmd, string? arg)
-    {
-        var m = _tv.MusicPlayer;
-        switch (cmd)
-        {
-            case "music.open": _ = m.OpenAsync(); break;
-            case "music.playpause": m.PlayPause(); break;
-            case "music.next": m.Next(); break;
-            case "music.prev": m.Previous(); break;
-            case "music.stop": m.Stop(); break;
-            case "music.search": m.Search(arg!.Trim()); break;
-            case "music.play":
-                m.Play(arg!);
-                // Like YouTube Music on a real TV: a song picked on the phone shows on the TV's YouTube Music screen
-                // (behind the lock screen it only plays; the lock screen shows the song).
-                if (!_locked) LaunchYouTubeMusic();
-                break;
-            case "music.signin": OpenYouTubeMusic(signIn: true); break;
-            case "music.home":
-                // The phone's Music tab opened with nothing searched yet: YouTube Music's Quick picks.
-                _ = Task.Run(async () =>
-                {
-                    var rows = await MusicService.HomeAsync();
-                    if (rows.FirstOrDefault() is { } first) _tv.Server?.Broadcast(KwartoTV.Core.Music.ResultsMessage(first.Title, first.Tracks));
-                });
-                break;
-        }
-    }
-
     public void SignInFromPhone(string arg)
     {
         var (svc, cookies) = PhoneSignIn.ParseArg(arg);
         if (svc is null) throw new UserMessageException("The sign-in did not come through. Try again.");
         AppPaths.LogLine($"signin: {svc.Name} from the phone ({cookies.Count} cookies)");
-        var profile = svc.Id == "netflix" ? "netflix" : "web-bilibili";
+        const string profile = "netflix";
         if (_web is { } w && w.ProfileName == profile) { w.ApplySignIn(svc.Domain, cookies, svc.Home); Native.BringToFront(new WindowInteropHelper(w).Handle); }
         else
         {
             WebAppWindow.PendingSignIns[profile] = (svc.Domain, cookies, svc.Home);
-            if (svc.Id == "netflix")
-                OpenWeb(svc.Home, "netflix", ForegroundKind.Netflix, null, "Netflix", () => _tv.Apps.LaunchWeb(new WebTile("netflix", "Netflix", svc.Home)));
-            else LaunchBilibili();
+            OpenWeb(svc.Home, "netflix", ForegroundKind.Netflix, null, "Netflix", () => _tv.Apps.LaunchWeb(new WebTile("netflix", "Netflix", svc.Home)));
         }
         ShowToast($"Signed in to {svc.Name} from your phone. Use the arrows, OK and Back.");
         _tv.Server?.Broadcast(PhoneSignIn.Message(svc, done: true));
@@ -1280,10 +1173,10 @@ public partial class MainWindow : Window, IShell
             e.Handled = true;
             return;
         }
-        // PC keyboard shortcuts: F1 Home, F2 Live TV, F3 Library, F4 Settings, F5 YouTube, F6 Netflix, F7 add channels, F8 power menu, F9 iptv-org lists, F11 Bilibili.
+        // PC keyboard shortcuts: F1 Home, F2 Live TV, F3 Library, F4 Settings, F5 YouTube, F6 Netflix, F7 add channels, F8 power menu, F9 iptv-org lists.
         if (!DialogOpen && e.Key is Key.F1 or Key.F2 or Key.F3 or Key.F4 or Key.F5 or Key.F6 or Key.F7 or Key.F8 or Key.F9 or Key.F11 && !Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
         {
-            switch (e.Key) { case Key.F1: GoHome(); break; case Key.F2: ShowLiveTv(); break; case Key.F3: ShowLibrary(); break; case Key.F5: LaunchYouTube(); break; case Key.F6: LaunchNetflix(); break; case Key.F7: AddChannelsMenu(); break; case Key.F9: AddIptvOrgPlaylist(); break; case Key.F11: LaunchBilibili(); break; case Key.F8: Dialogs.PowerMenu(this); break; default: ShowSettings(); break; }
+            switch (e.Key) { case Key.F1: GoHome(); break; case Key.F2: ShowLiveTv(); break; case Key.F3: ShowLibrary(); break; case Key.F5: LaunchYouTube(); break; case Key.F6: LaunchNetflix(); break; case Key.F7: AddChannelsMenu(); break; case Key.F9: AddIptvOrgPlaylist(); break; case Key.F8: Dialogs.PowerMenu(this); break; default: ShowSettings(); break; }
             e.Handled = true;
             return;
         }

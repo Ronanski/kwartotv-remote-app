@@ -41,7 +41,7 @@ import com.kwartotv.remote.Haptics
 import com.kwartotv.remote.TextRequest
 
 /**
- * When a text box on the TV waits for text (a Netflix or Bilibili sign-in, a search, a link), the phone opens its own
+ * When a text box on the TV waits for text (a Netflix sign-in, a search, a link), the phone opens its own
  * keyboard. The field is a real Android text field marked as e-mail / password / ..., so the phone's password manager
  * (Google, Samsung Pass) can fill it in one tap. The whole text then goes to the TV at once.
  */

@@ -132,7 +132,7 @@ private fun Keys(send: (String, String?) -> Unit, voice: () -> Unit, openType: (
         RoundKey("Back", backLabel, Icons.AutoMirrored.Rounded.Undo) { send(Cmd.BACK, null) }
         RoundKey("Home", "Home", Icons.Rounded.Home) { send(Cmd.HOME, null) }
         RoundKey("Voice search", "Voice", Icons.Rounded.Mic) { voice() }
-        RoundKey("Keyboard", "Type", Icons.Rounded.Keyboard) { openType() }
+        RoundKey("Type on the TV", "Type", Icons.Rounded.Keyboard) { openType() }
     }
 }
 
@@ -261,8 +261,8 @@ internal fun SearchWhereSheet(words: String, again: () -> Unit, close: () -> Uni
         }
         Spacer(Modifier.height(12.dp))
         Column(Modifier.padding(horizontal = 8.dp)) {
-            listOf(Triple("netflix", "Netflix", NetflixRed), Triple("youtube", "YouTube", Color(0xFFE53935)), Triple("music", "YouTube Music", Color(0xFFFF6B6B)),
-                Triple("bilibili", "Bilibili", Color(0xFF23ADE5)), Triple("channels", "Live TV channels", Accent)).forEach { (id, name, color) ->
+            listOf(Triple("netflix", "Netflix", NetflixRed), Triple("youtube", "YouTube", Color(0xFFE53935)),
+                Triple("channels", "Live TV channels", Accent)).forEach { (id, name, color) ->
                 OptionRow(name, false, description = "Search $name", lead = { Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(color)) }) { search(id, words) }
             }
         }

@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace KwartoTV.Core;
 
 /// <summary>
-/// Signing in to Netflix or Bilibili on the phone instead of on the TV: the phone opens the service's own sign-in page,
+/// Signing in to Netflix on the phone instead of on the TV: the phone opens the service's own sign-in page,
 /// and once signed in sends the sign-in (its cookies) to the TV, which puts them in its own browser for that service and
 /// opens the home page, ready for the arrows, OK and Back.
 /// </summary>
@@ -14,7 +14,6 @@ public static class PhoneSignIn
     public static readonly IReadOnlyList<Service> Services = new[]
     {
         new Service("netflix", "Netflix", "netflix.com", "https://www.netflix.com/browse", "https://www.netflix.com/login", "NetflixId"),
-        new Service("bilibili", "Bilibili", "bilibili.tv", "https://www.bilibili.tv/en/", "https://www.bilibili.tv/en/login", "SESSDATA"),
     };
 
     public static Service? Find(string? id) => Services.FirstOrDefault(s => s.Id == id);

@@ -49,8 +49,6 @@ public sealed class RemoteServer : IAsyncDisposable
     /// <summary>The text request waiting on the TV right now (TextRequest.Message), sent to a phone when it connects. Null: none.</summary>
     public Func<string?>? PendingText { get; set; }
 
-    /// <summary>The music player's state (Music.StateMessage), sent to a phone when it connects. Null: no music.</summary>
-    public Func<string?>? MusicNow { get; set; }
 
     /// <summary>{"type":"appupdate","versionCode":N}: the newest phone app build, sent when a phone connects. Null: unknown.</summary>
     public Func<string?>? PhoneAppUpdate { get; set; }
@@ -357,7 +355,6 @@ public sealed class RemoteServer : IAsyncDisposable
         try { PhoneConnected?.Invoke(); } catch { }
         await Send(ws, StateMessage(_lineup.Current, _lineup.CurrentNumber));
         try { if (PendingText?.Invoke() is { } pending) await Send(ws, pending); } catch { }
-        try { if (MusicNow?.Invoke() is { } music) await Send(ws, music); } catch { }
         try { if (PhoneAppUpdate?.Invoke() is { } upd) await Send(ws, upd); } catch { }
         try { if (ForegroundNow?.Invoke() is { } fgNow) await Send(ws, fgNow); } catch { }
 

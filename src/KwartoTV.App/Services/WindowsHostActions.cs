@@ -20,8 +20,6 @@ public interface IShell
     void ShowSettings();
     void LaunchYouTube();
     void LaunchNetflix();
-    void LaunchBilibili();
-    void LaunchYouTubeMusic();
     /// <summary>An app of the catalog (AppCatalog id).</summary>
     void OpenApp(string id);
     /// <summary>Handled by the built-in player? Returns false when nothing is playing in KwartoTV.</summary>
@@ -33,6 +31,8 @@ public interface IShell
     void Finder(string cmd, string? arg);
     /// <summary>A sign-in made on the phone ("netflix|cookies"): opens that service on the TV, signed in.</summary>
     void SignInFromPhone(string arg);
+    /// <summary>Text from the phone when no text box waits on the TV (see MainWindow.TypeFromPhone). False: nothing can take it.</summary>
+    bool TypeFromPhone(string text, bool submit);
     /// <summary>
     /// Brings KwartoTV (its window on screen) to the front when another program has the keyboard, so the remote's keys
     /// reach KwartoTV. Returns true when it had to switch. Leaves an outside app KwartoTV opened (Netflix app) alone.
@@ -41,10 +41,6 @@ public interface IShell
 
     /// <summary>True while the clock lock screen is up (power.screenoff = lock, power.screenon = unlock).</summary>
     bool ScreenIsOff { get; }
-    /// <summary>YouTube Music: music.open, music.playpause, music.next, music.prev, music.stop, music.search, music.play.</summary>
-    void Music(string cmd, string? arg);
-    /// <summary>Play/pause, next or previous for the music (locked TV, or nothing else playing). False: not for the music.</summary>
-    bool MusicMediaKey(string cmd);
     /// <summary>Netflix's own player: netflix.skip, netflix.next, netflix.search, netflix.tracks (Audio &amp; Subtitles), netflix.track.</summary>
     void Netflix(string cmd, string? arg);
     void ScreenOff();
@@ -53,7 +49,7 @@ public interface IShell
     bool CloseScreensaver();
     /// <summary>A search said or typed on the phone: "app|words" (AppSearch).</summary>
     void Search(string arg);
-    /// <summary>Back while a video plays alone (a Bilibili episode): back to the rows, even while the page still loads. False: not that.</summary>
+    /// <summary>Back while a video plays alone (a video page): back to the rows, even while the page still loads. False: not that.</summary>
     bool BackFromVideoPage();
     /// <summary>Sleep timer in minutes (0 = off).</summary>
     void SleepTimer(int minutes);
@@ -108,8 +104,6 @@ public sealed class WindowsHostActions : IHostActions
             case "app.settings": ui.Invoke(shell.ShowSettings); return;
             case "app.youtube": ui.Invoke(shell.LaunchYouTube); return;
             case "app.netflix": ui.Invoke(shell.LaunchNetflix); return;
-            case "app.bilibili": ui.Invoke(shell.LaunchBilibili); return;
-            case "app.ytmusic": ui.Invoke(shell.LaunchYouTubeMusic); return;
             case "app.open": ui.Invoke(() => shell.OpenApp(arg!)); return;
 
             case "media.playpause":
@@ -147,15 +141,13 @@ public sealed class WindowsHostActions : IHostActions
             {
                 var submit = arg![0] == '1';
                 var text = arg[2..];
-                if (!ui.Invoke(() => KwartoTV.App.Ui.TextBridge.Set(text, submit)))
-                    throw new UserMessageException("Nothing on the TV is waiting for text. Select a text box on the TV first.");
+                if (!ui.Invoke(() => KwartoTV.App.Ui.TextBridge.Set(text, submit)) && !ui.Invoke(() => shell.TypeFromPhone(text, submit)))
+                    throw new UserMessageException("Open YouTube, Netflix, Live TV or a text box on the TV, then type.");
                 return;
             }
             case "scan.start" or "scan.stop" or "catalog.choose" or "catalog.choosegroup" or "catalog.favorite":
                 ui.Invoke(() => shell.Finder(cmd, arg)); return;
 
-            case "music.open" or "music.playpause" or "music.next" or "music.prev" or "music.stop" or "music.search" or "music.play" or "music.signin" or "music.home":
-                ui.Invoke(() => shell.Music(cmd, arg)); return;
 
             case "power.sleep": PowerActions.Sleep(); return;
             // The window handle can only be read on the UI thread; this runs on the remote server's thread.

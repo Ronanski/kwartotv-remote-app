@@ -1,11 +1,11 @@
 namespace KwartoTV.App.Services;
 
 /// <summary>
-/// Makes a website made for a mouse (Netflix, Bilibili, any website tile) work like a TV app: the arrow keys move a big highlight
+/// Makes a website made for a mouse (Netflix, any website tile) work like a TV app: the arrow keys move a big highlight
 /// between titles and buttons, OK opens, holding OK (or Back) goes back, the rows scroll by themselves,
 /// and the mouse pointer and scroll bars are hidden. Only five keys are needed: ▲ ▼ ◀ ▶ and OK.
-/// ◀ at the left edge opens a KwartoTV side menu (Search, Home, Movies ... for Netflix and Bilibili; Back and KwartoTV home everywhere),
-/// which replaces the site's own top bar (hidden on Netflix and Bilibili).
+/// ◀ at the left edge opens a KwartoTV side menu (Search, Home, Movies ... for Netflix; Back and KwartoTV home everywhere),
+/// which replaces the site's own top bar (hidden on Netflix).
 /// The highlight is a separate frame drawn over the page (the page's own styles and layout are not touched),
 /// and styles are added as a constructed style sheet, which the site's security policy does not block.
 /// </summary>
@@ -14,15 +14,13 @@ public static class TvWebScript
     public const string Script = @"
 (function () {
   if (window.__kwTv || window.top !== window) return; window.__kwTv = true;
-  var NF = /(^|\.)netflix\.com$/i.test(location.host), BILI = /(^|\.)bilibili\.tv$/i.test(location.host);
+  var NF = /(^|\.)netflix\.com$/i.test(location.host);
   var css =
     'html{scrollbar-width:none!important} ::-webkit-scrollbar{display:none!important}' +
     'html.kw-nocursor, html.kw-nocursor *{cursor:none!important}' +
     'footer,.member-footer,.site-footer-wrapper{display:none!important}' +
     // the side menu replaces the site's top bar (shown again on search pages, and on Netflix's profile and sign-in pages)
-    'html.kw-nf.kw-hidehead:not(.kw-search) .pinning-header, html.kw-nf.kw-hidehead:not(.kw-search) .main-header{display:none!important}' +
-    'html.kw-bili.kw-hidehead:not(.kw-search) .bstar-header, html.kw-bili.kw-hidehead:not(.kw-search) header:not(main header):not(section header):not(article header):not([class*=""player"" i]){display:none!important}' +
-    'html.kw-bili .bstar-footer{display:none!important}';
+    'html.kw-nf.kw-hidehead:not(.kw-search) .pinning-header, html.kw-nf.kw-hidehead:not(.kw-search) .main-header{display:none!important}';
   var sheet = null;
   function addCss() {
     try {
@@ -154,7 +152,7 @@ public static class TvWebScript
       var list = s.querySelectorAll(PREFER[i]);
       for (var j = 0; j < list.length; j++) if (visible(list[j]) && onScreen(list[j])) return list[j];
     }
-    // A page built around a video (a Bilibili episode): start on the video, so OK plays it instead of a header link.
+    // A page built around a video (a single video page): start on the video, so OK plays it instead of a header link.
     var vids = s.querySelectorAll('video');
     for (var k = 0; k < vids.length; k++) if (visible(vids[k]) && onScreen(vids[k]) && rectOf(vids[k]).width > window.innerWidth * 0.3) return vids[k];
     var box = s.querySelector('input');
@@ -439,7 +437,6 @@ public static class TvWebScript
   // [icon, label, what it does]: a path on the site, 'search:<fallback path>', 'back' or 'home'
   var ITEMS = (NF ? [['🔍', 'Search', 'search:/search'], ['🏠', 'Home', '/browse'], ['📺', 'TV Shows', '/browse/genre/83'], ['🎬', 'Movies', '/browse/genre/34399'],
       ['🔥', 'New & Popular', '/latest'], ['➕', 'My List', '/browse/my-list']]
-    : BILI ? [['🔍', 'Search', 'search:/en/search-result'], ['🏠', 'Home', '/en'], ['✨', 'Anime', '/en/anime'], ['📅', 'Timeline', '/en/timeline']]
     : []).concat([['⟵', 'Back', 'back'], ['⌂', 'KwartoTV home', 'home']]);
   var ui = null, uiRoot = null, uiSheet = null, menu = null, menuOpen = false, sel = 0;
   function makeUi() {
@@ -517,12 +514,12 @@ public static class TvWebScript
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(hint, 800); }); else setTimeout(hint, 800);
 
-  // Which site parts are hidden: Netflix's top bar except on its profile, sign-in and account pages; Bilibili's top bar;
+  // Which site parts are hidden: Netflix's top bar except on its profile, sign-in and account pages;
   // both show it again on search pages.
   function siteClasses() {
     var h = document.documentElement, p = location.pathname;
-    h.classList.toggle('kw-nf', NF); h.classList.toggle('kw-bili', BILI);
-    var hide = BILI || (NF && !/^\/(login|signup|loginhelp|profiles|manageprofiles|youraccount|account)/i.test(p) && !document.querySelector('.profiles-gate-container,.list-profiles,[data-uia*=""profile-gate"" i]'));
+    h.classList.toggle('kw-nf', NF);
+    var hide = (NF && !/^\/(login|signup|loginhelp|profiles|manageprofiles|youraccount|account)/i.test(p) && !document.querySelector('.profiles-gate-container,.list-profiles,[data-uia*=""profile-gate"" i]'));
     h.classList.toggle('kw-hidehead', hide && !/search/i.test(p));
   }
 

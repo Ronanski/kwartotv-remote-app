@@ -72,16 +72,20 @@ class PhoneButtonsTest {
     @Test fun t1_homeAndTheRemote() {
         start(); ui.tv(PhoneUi.fg("Home"))
         ui.shot("b00-remote")
-        press("Open Live TV", "app.livetv"); press("Open YouTube", "app.youtube"); press("Open YT Music", "app.ytmusic")
-        press("Open Netflix", "app.netflix"); press("Open Bilibili", "app.bilibili")
+        press("Open Live TV", "app.livetv"); press("Open YouTube", "app.youtube")
+        press("Open Netflix", "app.netflix"); press("Open Library", "app.library")
         press("Up", "nav.up"); press("Down", "nav.down"); press("Left", "nav.left"); press("Right", "nav.right"); press("OK", "nav.ok")
         press("Back", "nav.back"); press("Home", "nav.home"); press("Play or pause", "media.playpause")
         press("Volume down", "media.voldown"); press("Mute", "media.mute"); press("Volume up", "media.volup")
-        // the swipe pad (from the menu): a tap is OK
-        press("Menu"); pressText("Use the swipe pad"); ui.shot("b01-swipe-pad")
-        pressText("Swipe to move\nTap = OK  ·  Long press = Back", "nav.ok")
-        press("Menu"); pressText("Use the D-pad"); rule.onNodeWithContentDescription("Up").assertExists()
-        press("Keyboard"); ui.shot("b12-after-keyboard-button"); rule.onAllNodesWithText("Keyboard").onLast().assertExists()
+        // the swipe pad: a tap is OK
+        press("Use the swipe pad"); ui.shot("b01-swipe-pad")
+        pressText("Swipe to move", "nav.ok")
+        // the mouse pad: click and scroll for websites
+        press("Use the mouse pad"); ui.shot("b01b-mouse-pad")
+        press("Mouse click", "mouse.click"); press("Scroll up", "mouse.scroll -2"); press("Scroll down", "mouse.scroll 2")
+        press("Use the D-pad"); rule.onNodeWithContentDescription("Up").assertExists()
+        // Type: the phone's keyboard opens even when no box waits on the TV
+        press("Type on the TV"); ui.shot("b12-type-on-phone"); rule.onAllNodesWithText("Type or search on the TV").onLast().assertExists()
         done("Home")
     }
 
@@ -138,25 +142,23 @@ class PhoneButtonsTest {
         done("Netflix")
     }
 
-    @Test fun t2_liveTvMusicVideosAndLock() {
+    @Test fun t2_liveTvVideosAndLock() {
         start(); ui.tv(PhoneUi.fg("live"), PhoneUi.channel(7, "GMA 7"), PhoneUi.LINEUP)
         press("Channel down", "channel.prev"); press("Channel list on the TV", "channel.list"); press("Channel up", "channel.next")
-        press("Last channel", "channel.last"); press("Favorite channel", "channel.favorite"); press("Play or pause", "media.playpause")
-        ui.tv(PhoneUi.fg("Music"), PhoneUi.SONG)
-        press("Previous song", "music.prev"); press("Pause the song", "music.playpause"); press("Next song", "music.next"); press("Stop the music", "music.stop")
-        press("Play or pause", "music.playpause")
+        press("Last channel", "channel.last"); press("Play or pause", "media.playpause")
+        ui.shot("b21-live-strip")
         ui.tv(PhoneUi.fg("youtube"))
-        press("Back 10 seconds", "media.seek -10"); press("Play or pause the video", "media.playpause"); press("Forward 10 seconds", "media.seek 10"); press("Next video", "media.next")
-        ui.tv(PhoneUi.fg("web-bilibili"))
-        press("Back 10 seconds", "media.seek -10"); press("Play or pause the video", "media.playpause"); press("Forward 10 seconds", "media.seek 10")
+        press("Back 10 seconds", "media.seek -10"); press("Play or pause", "media.playpause"); press("Forward 10 seconds", "media.seek 10"); press("Next video", "media.next")
+        ui.tv(PhoneUi.fg("web-twitch"))
+        press("Back 10 seconds", "media.seek -10"); press("Forward 10 seconds", "media.seek 10")
         ui.tv(PhoneUi.fg("locked"))
         press("Unlock the TV", "power.screenon"); press("Open the Lock tab", "lock.get"); ui.shot("b20-lock-from-remote"); rule.onNodeWithText("Lock & Screensaver").assertExists()
-        done("Live TV, music, videos, lock")
+        done("Live TV, videos, lock")
     }
 
     /** The Lock workspace: every option goes to the TV (the preview's own photo requests are left out of the check). */
     @Test fun t8_lockTab() {
-        start(); ui.tv(PhoneUi.fg("Home"), PhoneUi.SONG)
+        start(); ui.tv(PhoneUi.fg("Home"))
         tab("Lock")
         println("sent on the Lock tab: " + ui.sent())
         assertTrue("asks the TV for the lock screen", ui.sent().contains("lock.get"))
@@ -168,7 +170,7 @@ class PhoneButtonsTest {
         lockPress("10 sec", "lock.set every=10"); lockPress("5 min", "lock.set every=300")
         lockPress("Big", "lock.set clock=big"); lockPress("Corner", "lock.set clock=corner")
         lockPress("Clock color Blue", "lock.set color=9DB8FF"); lockPress("Dim", "lock.set dim=40")
-        lockPress("Hide the date", "lock.set date=0"); lockPress("Hide the song", "lock.set song=0"); lockPress("Hide the Bible verse", "lock.set verse=0")
+        lockPress("Hide the date", "lock.set date=0"); lockPress("Hide the Bible verse", "lock.set verse=0")
         lockPress("Screensaver after 5 min", "lock.set saver=5"); lockPress("Screensaver after Off", "lock.set saver=0")
         lockPress("Sleep in 30 minutes", "power.timer 30"); lockPress("Cancel the sleep timer", "power.timer 0")
         lockPress("Choose the photo folder", "lock.folders")
@@ -206,30 +208,15 @@ class PhoneButtonsTest {
         done("Channels")
     }
 
-    @Test fun t4_musicTab() {
-        start(); ui.tv(PhoneUi.fg("Music"), PhoneUi.SONG)
-        tab("Music"); ui.clearSent()
-        ui.tv("""{"type":"music.results","query":"ben&ben","items":[{"id":"hJhVURhdLEg","title":"Maybe The Night","artist":"Ben&Ben"},{"id":"bgCansrDpVo","title":"Make It With You","artist":"Ben&Ben"}]}""")
-        ui.shot("b05-music-results")
-        pressText("Make It With You", "music.play bgCansrDpVo")
-        press("Previous song", "music.prev"); press("Next song", "music.next"); press("Stop the music", "music.stop")
-        done("Music tab")
-    }
-
     @Test fun t5_moreTab() {
         start(); ui.tv(PhoneUi.fg("Home"))
         tab("More"); ui.clearSent()
-        // Keyboard: letters as typed, Delete, Enter
-        ui.shot("b08-keyboard")
-        reach(rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction())[0]).performTextInput("hi"); ui.settle()
-        assertEquals(listOf("key.text hi"), ui.sent()); log += "TYPE \"hi\" -> key.text hi"
-        press("Backspace", "key.backspace"); press("Enter", "key.enter"); press("Back", "nav.back")
-        // Mouse
-        pressText("Mouse"); press("Mouse click", "mouse.click"); press("Scroll up", "mouse.scroll -2"); press("Scroll down", "mouse.scroll 2")
-        // More apps
-        pressText("Apps"); ui.shot("b06-more-apps")
+        // More apps (the first part)
+        ui.shot("b06-more-apps")
         listOf("primevideo" to "Prime Video", "disneyplus" to "Disney+", "hbomax" to "HBO Max", "viu" to "Viu", "iwanttfc" to "iWantTFC",
             "crunchyroll" to "Crunchyroll", "spotify" to "Spotify", "twitch" to "Twitch", "appletv" to "Apple TV", "plex" to "Plex").forEach { (id, name) -> press("Open $name", "app.open $id") }
+        // A playlist link
+        pressText("Playlist"); ui.shot("b08-playlist")
         // Power: lock, the sleep timer, and the PC itself (asked first)
         pressText("Power"); ui.shot("b07-power")
         press("Put the whole PC to sleep"); pressText("Yes", "power.sleep")

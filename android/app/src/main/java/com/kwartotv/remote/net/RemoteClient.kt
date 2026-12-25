@@ -9,8 +9,6 @@ import com.kwartotv.remote.SignInRequest
 import com.kwartotv.remote.TextRequest
 import com.kwartotv.remote.toggleArg
 import com.kwartotv.remote.Lineup
-import com.kwartotv.remote.MusicResults
-import com.kwartotv.remote.MusicState
 import com.kwartotv.remote.NetflixTracks
 import com.kwartotv.remote.SavedTv
 import com.kwartotv.remote.TvMessage
@@ -123,23 +121,11 @@ class RemoteClient {
     /** The newest phone app build the TV knows of (0: none yet). The app looks for that update right away. */
     val tvSeesApk: StateFlow<Long> = _tvSeesApk
 
-    private val _music = MutableStateFlow(MusicState(false, false, "", "", null))
-    /** What YouTube Music on the TV is playing. */
-    val music: StateFlow<MusicState> = _music
-    private val _musicResults = MutableStateFlow<MusicResults?>(null)
-    /** The last song search, or null. */
-    val musicResults: StateFlow<MusicResults?> = _musicResults
-    private val _musicSearching = MutableStateFlow(false)
-    val musicSearching: StateFlow<Boolean> = _musicSearching
-
-    /** Searches songs on the TV's YouTube Music. False when not connected. */
-    fun searchMusic(query: String): Boolean {
-        val q = query.trim().take(64)
-        if (q.isEmpty()) return false
-        val ok = send(Cmd.MUSIC_SEARCH, q)
-        if (ok) _musicSearching.value = true
-        return ok
-    }
+    /**
+     * Opens the phone's keyboard without a box waiting on the TV (the Type button). The TV puts the text where it
+     * belongs: the box that is open, a search on YouTube or Netflix, the channel search, or the focused web field.
+     */
+    fun askText() { if (_textRequest.value == null) _textRequest.value = TextRequest("search", "Type or search on the TV", "") }
 
     /** The user closed the phone's text box without sending: do not open it again for the same request. */
     fun dismissText() { _textRequest.value = null }
@@ -299,7 +285,6 @@ class RemoteClient {
             is TvMessage.Found -> { _catalog.value = m.catalog; _catalogUnsupported.value = false }
             is TvMessage.TextWanted -> _textRequest.value = m.request
             is TvMessage.SignInWanted -> _signIn.value = m.request
-            is TvMessage.MusicNow -> _music.value = m.music
             is TvMessage.AppUpdate -> _tvSeesApk.value = m.versionCode
             is TvMessage.Foreground -> { _tvApp.value = m.app; if (m.app != "netflix") _netflixNow.value = null }
             is TvMessage.NetflixTracksNow -> _netflixTracks.value = m.tracks
@@ -308,7 +293,6 @@ class RemoteClient {
             is TvMessage.LockNow -> _lock.value = m.state
             is TvMessage.LockPhotoNow -> _lockPhoto.value = m.photo
             is TvMessage.LockFoldersNow -> _lockFolders.value = m.folders
-            is TvMessage.MusicFound -> { _musicResults.value = m.results; _musicSearching.value = false }
             is TvMessage.Scanning -> _catalog.value = _catalog.value?.copy(scan = m.scan)
                 ?: Catalog(emptyList(), 0, 0, m.scan.total, m.scan)
             is TvMessage.Ack -> when {

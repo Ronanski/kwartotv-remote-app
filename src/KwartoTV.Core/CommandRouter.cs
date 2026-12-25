@@ -27,16 +27,14 @@ public sealed class CommandRouter
         "channel.list", "playlist.add",
         "key.text", "key.backspace", "key.enter",
         "mouse.move", "mouse.click", "mouse.rightclick", "mouse.scroll",
-        "app.youtube", "app.netflix", "app.bilibili", "app.ytmusic", "app.open", "app.livetv", "app.library", "app.settings",
+        "app.youtube", "app.netflix", "app.open", "app.livetv", "app.library", "app.settings",
         "power.sleep", "power.screenoff", "power.screenon", "power.shutdown", "power.restart", "power.timer",
         // the phone's channel finder: check every channel, then pick working ones and favorites
         "scan.start", "scan.stop", "catalog.choose", "catalog.favorite", "catalog.choosegroup",
         // text typed on the phone for the text box waiting on the TV ("1:" also presses Go)
         "text.set",
-        // a sign-in made on the phone (Netflix, Bilibili) handed to the TV: "netflix|cookie=value; ..."
+        // a sign-in made on the phone (Netflix) handed to the TV: "netflix|cookie=value; ..."
         "web.signin",
-        // YouTube Music on the TV (it plays on behind the lock screen)
-        "music.open", "music.playpause", "music.next", "music.prev", "music.stop", "music.search", "music.play", "music.signin", "music.home",
         // Netflix's own player from the phone
         "netflix.skip", "netflix.next", "netflix.search", "netflix.tracks", "netflix.track", "netflix.seekto", "netflix.speed", "netflix.episodes", "netflix.episode", "netflix.continue", "netflix.play", "app.search",
         // the phone's Lock workspace: the lock screen's look, its state, a photo for the live preview, the photo folders
@@ -48,10 +46,6 @@ public sealed class CommandRouter
     {
         "power.screenon", "power.screenoff", "power.sleep", "power.shutdown", "power.restart", "power.timer",
         "media.volup", "media.voldown", "media.volume", "media.mute",
-        // play/pause, next, previous: for the music on the lock screen
-        "media.playpause", "media.next", "media.prev",
-        // music is what the lock screen is for: it can be changed without unlocking
-        "music.open", "music.playpause", "music.next", "music.prev", "music.stop", "music.search", "music.play", "music.home",
         // the lock screen itself can be changed while it shows (the TV shows the change right away)
         "lock.set", "lock.get", "lock.photo", "lock.folders",
     };
@@ -132,7 +126,7 @@ public sealed class CommandRouter
                 if (!ChannelFinder.TryParseToggle(c.Arg, out _, out var grp) || grp.Length > 60) return new(false, "bad category");
                 break;
             case "netflix.search":
-                if (!Music.IsQuery(c.Arg)) return new(false, "Type what to search.");
+                if (!AppSearch.IsQuery(c.Arg)) return new(false, "Type what to search.");
                 break;
             case "app.search":
                 if (!AppSearch.TryParse(c.Arg, out _, out _)) return new(false, "Say or type what to search.");
@@ -160,12 +154,6 @@ public sealed class CommandRouter
                 break;
             case "app.open":
                 if (AppCatalog.Find(c.Arg) is null) return new(false, "unknown app");
-                break;
-            case "music.search":
-                if (!Music.IsQuery(c.Arg)) return new(false, "Type a song or artist.");
-                break;
-            case "music.play":
-                if (!Music.IsTrackId(c.Arg)) return new(false, "bad song");
                 break;
             case "media.speed":
                 if (!double.TryParse(c.Arg, System.Globalization.NumberStyles.Float,
