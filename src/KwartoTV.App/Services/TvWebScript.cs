@@ -215,12 +215,12 @@ public static class TvWebScript
     // Already at the first (or last) title of the row: there is nothing to page to.
     var all = Array.prototype.filter.call(row.querySelectorAll(SEL), function (el) { return meaningful(el) && !el.closest('.handle,.handleNext,.handlePrev'); });
     all = all.filter(function (el) { return !all.some(function (o) { return o !== el && o.contains(el); }); });
-    var at = all.indexOf(cur);
-    if (at === 0 && dir === 'left') return false;
-    if (at === all.length - 1 && dir === 'right') return false;
-    var h = row.querySelector(dir === 'right' ? '.handleNext,.handle.next,.scroll-wrap__btn.next,[aria-label*=""next"" i],[aria-label*=""more titles"" i]' : '.handlePrev,.handle.prev,.scroll-wrap__btn.prev,[aria-label*=""previous"" i]');
-    if (!h || h.disabled || h.getAttribute('aria-disabled') === 'true' || /disabled/i.test(String(h.className))) return false;
-    h.click();
+    // The row's own arrow slides it (even from the last title in view: the titles after it are hidden from the page,
+    // so they do not count here); a row without an arrow that scrolls sideways is scrolled.
+    var h = edgeArrow(row, dir), sc = h ? null : hScroller(cur, row);
+    if (h) nfPress(row, h);
+    else if (sc) sc.scrollBy({ left: (dir === 'right' ? 1 : -1) * sc.clientWidth * 0.8, behavior: 'smooth' });
+    else { if (NF) sketch('page ' + dir + ': no arrow, no scroll'); return false; }
     var was = cur;
     setTimeout(function () {
       if (cur !== was) return; // the highlight was moved meanwhile
@@ -233,6 +233,47 @@ public static class TvWebScript
       if (best) focus(best);
     }, 750);
     return true;
+  }
+  // The arrow that slides a row: by its name or class, in the row or just around it, else whatever button sits at the
+  // row's edge on screen (Netflix shows its arrows there, over the last title).
+  function edgeArrow(row, dir) {
+    var sel = dir === 'right'
+      ? NF_NEXT + ', [class*=arrow i][class*=right i], [class*=chevron i][class*=right i], button[class*=next i], [role=button][class*=next i]'
+      : NF_PREV + ', [class*=arrow i][class*=left i], [class*=chevron i][class*=left i], button[class*=prev i], [role=button][class*=prev i]';
+    var ok = function (h) { return h && !h.disabled && h.getAttribute('aria-disabled') !== 'true' && !/disabled/i.test(String(h.className)); };
+    var boxes = [row, row.parentElement, row.closest('.lolomoRow'), row.closest('[data-list-context]')];
+    for (var i = 0; i < boxes.length; i++) {
+      if (!boxes[i]) continue;
+      var hs = boxes[i].querySelectorAll(sel);
+      for (var k = 0; k < hs.length; k++) if (ok(hs[k]) && !hs[k].closest('a[href]')) return hs[k];
+    }
+    var r = rectOf(row), y = r.top + r.height / 2, x = dir === 'right' ? Math.min(window.innerWidth, r.right) - 14 : Math.max(0, r.left) + 14;
+    for (var el = document.elementFromPoint(x, y); el && el !== document.body; el = el.parentElement) {
+      if (el.closest('a[href]')) break;
+      if (el.matches('button,[role=button],[class*=handle],[class*=arrow i],[class*=chevron i]') && ok(el)) return el;
+    }
+    return null;
+  }
+  // A box around the highlight that scrolls sideways (a row built as a scroller).
+  function hScroller(el, stop) {
+    for (var b = el.parentElement; b && b !== document.body; b = b.parentElement) {
+      var cs = getComputedStyle(b);
+      if (b.scrollWidth > b.clientWidth + 4 && /(auto|scroll)/.test(cs.overflowX)) return b;
+      if (b === stop) stop = null;
+    }
+    return null;
+  }
+  // For the log, at most every 20 s: the highlight's place in the page (its parents' tags and classes), so a Netflix
+  // page that changed its rows can be fixed from the log.
+  var sketchAt = 0;
+  function sketch(what) {
+    if (Date.now() - sketchAt < 20000 || !cur) return; sketchAt = Date.now();
+    var parts = [];
+    for (var el = cur, n = 0; el && el !== document.body && n < 9; el = el.parentElement, n++) {
+      var c = String(el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className || '').trim().split(/\s+/).slice(0, 3).join('.');
+      parts.push(el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (c ? '.' + c : '') + (el.getAttribute('data-list-context') ? '[ctx]' : '') + '(' + (el.parentElement ? el.parentElement.children.length : 0) + ')');
+    }
+    try { window.chrome.webview.postMessage('netflix:sketch ' + what + ' | ' + parts.join(' < ')); } catch (x) { }
   }
   // In a sliding row (Netflix and the like) Left/Right go to the next title in the row's own order, like a TV app:
   // when that title is off screen (or under the row's arrow), the row slides first and the highlight lands on it.
@@ -305,7 +346,7 @@ public static class TvWebScript
     h.click();
   }
   function nfStep(dir) {
-    var item = nfItem(cur); if (!item || nfPos(item) < 0) return null;
+    var item = nfItem(cur); if (!item || nfPos(item) < 0) { sketch('row ' + dir + ': not a numbered title'); return null; }
     var row = item.closest('[id^=""row-""]') || item.closest('.lolomoRow, .rowContainer');
     if (!row) return null;
     if (Date.now() < nfBusy) return true;   // the row is still sliding
