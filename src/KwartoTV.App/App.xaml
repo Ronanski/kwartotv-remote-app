@@ -2,26 +2,30 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Application.Resources>
-    <Color x:Key="BgColor">#0B0D12</Color>
-    <Color x:Key="AccentColor">#FF7A45</Color>
-    <SolidColorBrush x:Key="Bg" Color="#0B0D12"/>
-    <SolidColorBrush x:Key="Surface" Color="#151922"/>
-    <SolidColorBrush x:Key="Surface2" Color="#1F2430"/>
-    <SolidColorBrush x:Key="Line" Color="#2B3140"/>
-    <SolidColorBrush x:Key="TextBrush" Color="#F2F4F8"/>
-    <SolidColorBrush x:Key="Dim" Color="#9AA3B8"/>
-    <SolidColorBrush x:Key="Accent" Color="#FF7A45"/>
-    <SolidColorBrush x:Key="AccentText" Color="#1A0D05"/>
+    <!-- The design tokens: graphite surfaces, white text, one calm blue accent (the same blue as the phone remote).
+         Focus is always white: a white outline on cards, a white pill on buttons, so the highlight is clear from the couch. -->
+    <Color x:Key="BgColor">#0A0B0F</Color>
+    <Color x:Key="AccentColor">#3D7BFF</Color>
+    <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    <SolidColorBrush x:Key="Bg" Color="#0A0B0F"/>
+    <SolidColorBrush x:Key="Surface" Color="#15171D"/>
+    <SolidColorBrush x:Key="Surface2" Color="#1D2028"/>
+    <SolidColorBrush x:Key="Surface3" Color="#262A33"/>
+    <SolidColorBrush x:Key="Line" Color="#2A2E38"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#F4F5F7"/>
+    <SolidColorBrush x:Key="Dim" Color="#9BA1AD"/>
+    <SolidColorBrush x:Key="Faint" Color="#6B7180"/>
+    <SolidColorBrush x:Key="Accent" Color="#3D7BFF"/>
+    <SolidColorBrush x:Key="AccentText" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="OnFocus" Color="#0A0B0F"/>
     <SolidColorBrush x:Key="Danger" Color="#FF6B7A"/>
-    <SolidColorBrush x:Key="Hairline" Color="#1FFFFFFF"/>
-    <SolidColorBrush x:Key="Surface3" Color="#232938"/>
-    <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="1,1">
-      <GradientStop Color="#FF7A45" Offset="0"/>
-      <GradientStop Color="#FF5470" Offset="1"/>
-    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Hairline" Color="#14FFFFFF"/>
+    <SolidColorBrush x:Key="AccentGradient" Color="#3D7BFF"/>
 
     <Style TargetType="TextBlock">
-      <Setter Property="FontFamily" Value="Segoe UI"/>
+      <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
       <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     </Style>
 
@@ -31,12 +35,12 @@
       <Setter Property="Focusable" Value="True"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Margin" Value="0,0,18,0"/>
+      <Setter Property="Margin" Value="0,0,20,0"/>
       <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Frame" CornerRadius="16" BorderThickness="3" BorderBrush="{StaticResource Hairline}" Background="{StaticResource Surface}" ClipToBounds="True" RenderTransformOrigin="0.5,0.5">
+            <Border x:Name="Frame" CornerRadius="14" BorderThickness="3" BorderBrush="{StaticResource Hairline}" Background="{StaticResource Surface}" ClipToBounds="True" RenderTransformOrigin="0.5,0.5">
               <Border.RenderTransform><ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1"/></Border.RenderTransform>
               <ContentPresenter/>
             </Border>
@@ -44,14 +48,14 @@
               <Trigger Property="IsKeyboardFocused" Value="True">
                 <Setter TargetName="Frame" Property="BorderBrush" Value="White"/>
                 <Setter TargetName="Frame" Property="Effect">
-                  <Setter.Value><DropShadowEffect Color="{StaticResource AccentColor}" BlurRadius="30" ShadowDepth="0" Opacity="0.7"/></Setter.Value>
+                  <Setter.Value><DropShadowEffect Color="Black" BlurRadius="36" ShadowDepth="10" Opacity="0.65"/></Setter.Value>
                 </Setter>
                 <Setter Property="Panel.ZIndex" Value="5"/>
                 <Trigger.EnterActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.08" Duration="0:0:0.18"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.08" Duration="0:0:0.18"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                      <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.06" Duration="0:0:0.18"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                      <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.06" Duration="0:0:0.18"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.EnterActions>
@@ -65,7 +69,7 @@
                 </Trigger.ExitActions>
               </Trigger>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Frame" Property="BorderBrush" Value="#88FF7A45"/>
+                <Setter TargetName="Frame" Property="BorderBrush" Value="#66FFFFFF"/>
               </Trigger>
               <!-- the press: the card dips and springs back, so an OK on the remote is felt on screen -->
               <Trigger Property="IsPressed" Value="True">
@@ -100,8 +104,8 @@
       <Setter Property="Foreground" Value="{StaticResource Dim}"/>
       <Setter Property="FontSize" Value="18"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="FontFamily" Value="Segoe UI"/>
-      <Setter Property="Padding" Value="22,11"/>
+      <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+      <Setter Property="Padding" Value="22,10"/>
       <Setter Property="Margin" Value="0,0,10,0"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
@@ -109,12 +113,12 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Frame" CornerRadius="14" Background="Transparent" Padding="{TemplateBinding Padding}" BorderThickness="1.5" BorderBrush="Transparent">
+            <Border x:Name="Frame" CornerRadius="24" Background="Transparent" Padding="{TemplateBinding Padding}" BorderThickness="1.5" BorderBrush="Transparent">
               <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="Tag" Value="current">
-                <Setter TargetName="Frame" Property="Background" Value="#1FFF7A45"/>
+                <Setter TargetName="Frame" Property="Background" Value="#1AFFFFFF"/>
                 <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
               </Trigger>
               <Trigger Property="Tag" Value="action">
@@ -128,20 +132,20 @@
                 <Setter Property="Foreground" Value="{StaticResource Danger}"/>
               </Trigger>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Frame" Property="BorderBrush" Value="#AAFF7A45"/>
+                <Setter TargetName="Frame" Property="BorderBrush" Value="#66FFFFFF"/>
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Frame" Property="Background" Value="{StaticResource AccentGradient}"/>
-                <Setter TargetName="Frame" Property="BorderBrush" Value="#66FFFFFF"/>
+                <Setter TargetName="Frame" Property="Background" Value="White"/>
+                <Setter TargetName="Frame" Property="BorderBrush" Value="White"/>
                 <Setter TargetName="Frame" Property="Effect">
-                  <Setter.Value><DropShadowEffect Color="{StaticResource AccentColor}" BlurRadius="22" ShadowDepth="0" Opacity="0.55"/></Setter.Value>
+                  <Setter.Value><DropShadowEffect Color="Black" BlurRadius="24" ShadowDepth="6" Opacity="0.5"/></Setter.Value>
                 </Setter>
-                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="Foreground" Value="{StaticResource OnFocus}"/>
                 <Setter Property="Panel.ZIndex" Value="5"/>
                 <Trigger.EnterActions>
                   <BeginStoryboard><Storyboard>
-                    <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.05" Duration="0:0:0.14"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                    <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.05" Duration="0:0:0.14"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.04" Duration="0:0:0.14"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.04" Duration="0:0:0.14"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
                   </Storyboard></BeginStoryboard>
                 </Trigger.EnterActions>
                 <Trigger.ExitActions>
@@ -163,7 +167,7 @@
       <Setter Property="Focusable" Value="True"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-      <Setter Property="FontFamily" Value="Segoe UI"/>
+      <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
       <Setter Property="FontSize" Value="26"/>
       <Setter Property="Margin" Value="3"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -180,18 +184,18 @@
             <ControlTemplate.Triggers>
               <Trigger Property="Tag" Value="accent">
                 <Setter Property="Foreground" Value="{StaticResource Accent}"/>
-                <Setter TargetName="Frame" Property="BorderBrush" Value="#66FF7A45"/>
+                <Setter TargetName="Frame" Property="BorderBrush" Value="#663D7BFF"/>
               </Trigger>
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Accent}"/>
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Frame" Property="Background" Value="{StaticResource Accent}"/>
-                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource TextBrush}"/>
+                <Setter TargetName="Frame" Property="Background" Value="White"/>
+                <Setter TargetName="Frame" Property="BorderBrush" Value="White"/>
                 <Setter TargetName="Frame" Property="Effect">
-                  <Setter.Value><DropShadowEffect Color="{StaticResource AccentColor}" BlurRadius="26" ShadowDepth="0" Opacity="0.9"/></Setter.Value>
+                  <Setter.Value><DropShadowEffect Color="Black" BlurRadius="20" ShadowDepth="4" Opacity="0.6"/></Setter.Value>
                 </Setter>
-                <Setter Property="Foreground" Value="{StaticResource AccentText}"/>
+                <Setter Property="Foreground" Value="{StaticResource OnFocus}"/>
                 <Setter Property="Panel.ZIndex" Value="5"/>
                 <Trigger.EnterActions>
                   <BeginStoryboard><Storyboard>

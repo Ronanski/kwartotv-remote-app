@@ -15,8 +15,6 @@ public sealed class TvServices : IDisposable
     public ChannelLineup Lineup { get; } = new();
     public PairingService Pairing { get; } = new();
     public ExternalApps Apps { get; } = new();
-    /// <summary>YouTube Music in the background, controlled from the phone (plays on behind the lock screen).</summary>
-    public MusicService MusicPlayer { get; } = new();
 
     /// <summary>Catalog apps installed on this PC (catalog id → Start menu id), found at start.</summary>
     public IReadOnlyDictionary<string, string> InstalledApps { get; private set; } = new Dictionary<string, string>();
@@ -514,7 +512,6 @@ public sealed class TvServices : IDisposable
         foreach (var port in RemoteServer.PortsToTry(Settings.Port))
         {
             var server = new RemoteServer($"http://+:{port}/", Pairing, Router, Lineup) { ServerName = name, OnAir = ch => OnAir(ch).Now, Catalog = CatalogJson, PendingText = () => OnUi(() => KwartoTV.App.Ui.TextBridge.Pending),
-                MusicNow = () => MusicPlayer.State.On ? Music.StateMessage(MusicPlayer.State) : null,
                 PhoneAppUpdate = () => Updater.Latest is { Apk.VersionCode: > 0 } u ? RemoteServer.PhoneAppUpdateMessage(u.Apk.VersionCode) : null };
             try
             {

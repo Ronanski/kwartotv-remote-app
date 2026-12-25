@@ -18,7 +18,7 @@ namespace KwartoTV.App.Ui;
 public sealed class LockScreenWindow : Window
 {
     private const double Ring = 540, Stroke = 3;
-    private static readonly Color Accent = Color.FromRgb(0xFF, 0x7A, 0x45);
+    private static readonly Color Accent = Color.FromRgb(0x9D, 0xB8, 0xFF);
     private static readonly Brush Soft = new SolidColorBrush(Color.FromArgb(0xEE, 0xFF, 0xFF, 0xFF));
     private static readonly Brush Dim = new SolidColorBrush(Color.FromArgb(0x8C, 0xFF, 0xFF, 0xFF));
     private static readonly Brush Faint = new SolidColorBrush(Color.FromArgb(0x4D, 0xFF, 0xFF, 0xFF));
@@ -34,7 +34,6 @@ public sealed class LockScreenWindow : Window
     private readonly Border _veil = new();
     private readonly Border _dimLayer = new() { Background = Brushes.Black, IsHitTestVisible = false, Opacity = 0 };
     private readonly StackPanel _center = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-    private KwartoTV.Core.MusicState? _music;
     private string _slideFolder = "";
     private readonly TextBlock _ampm = new() { FontSize = 30, FontWeight = FontWeights.Light, Foreground = Dim, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, -18, 0, 0) };
     private readonly TextBlock _date = new() { FontSize = 28, FontWeight = FontWeights.Light, Foreground = Dim, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 14, 0, 0) };
@@ -63,35 +62,6 @@ public sealed class LockScreenWindow : Window
     private IReadOnlyList<string> _photos = Array.Empty<string>();
     private int _photoIndex;
     private readonly DispatcherTimer _slides = new();
-    // The song playing (YouTube Music from the phone), under the verse.
-    private readonly TextBlock _songTitle = new() { FontSize = 22, FontWeight = FontWeights.SemiBold, Foreground = Soft, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 900 };
-    private readonly TextBlock _songArtist = new() { FontSize = 17, Foreground = Dim, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 900 };
-    private readonly TextBlock _songIcon = new() { FontSize = 30, Foreground = new SolidColorBrush(Accent), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
-    private readonly Border _song = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 22, 0, 0), Padding = new Thickness(22, 12, 26, 12), CornerRadius = new CornerRadius(18), Background = new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)) };
-
-    // The music buttons under the song: the phone's ⏮ ⏯ ⏭ (Remote, Media or Music tab) and the PC's media keys work while locked.
-    private readonly TextBlock _playKey = new() { Text = "▶", FontSize = 26, Foreground = Brushes.Black, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-
-    /// <summary>A media key pressed on the PC while locked: "music.playpause", "music.next" or "music.prev".</summary>
-    public event Action<string>? MusicKey;
-
-    private static FrameworkElement Round(UIElement content, Brush fill, double size) =>
-        new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = fill, Margin = new Thickness(10, 0, 10, 0), Child = content };
-
-    /// <summary>Shows the song playing (or hides the line when the music is off).</summary>
-    public void SetMusic(KwartoTV.Core.MusicState s)
-    {
-        _music = s;
-        if (!s.On || s.Title.Length == 0 || !_settings.LockSong) { _song.Visibility = Visibility.Collapsed; return; }
-        _songTitle.Text = s.Title;
-        _songArtist.Text = s.Artist;
-        _songArtist.Visibility = s.Artist.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        _songIcon.Text = s.Playing ? "♫" : "❚❚";
-        _playKey.Text = s.Playing ? "❚❚" : "▶";
-        _song.Opacity = s.Playing ? 1 : 0.6;
-        _song.Visibility = Visibility.Visible;
-    }
-
     /// <summary>Screensaver (not locked): any key, click or remote button closes it.</summary>
     public bool IsScreensaver { get; }
 
@@ -133,26 +103,11 @@ public sealed class LockScreenWindow : Window
 
         var hint = new TextBlock
         {
-            Text = screensaver ? "Press any button to go back" : "🔒  Locked  ·  unlock: Lock tab of KwartoTV Remote on your phone  ·  music: Music tab on the phone",
+            Text = screensaver ? "Press any button to go back" : "Locked  ·  unlock from the Lock tab on your phone",
             FontSize = 17, Foreground = Faint, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
             Margin = new Thickness(0, 0, 0, 36), RenderTransform = _drift,
         };
         _verseBox.Children.Add(_verse); _verseBox.Children.Add(_verseRef);
-        var songText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        songText.Children.Add(_songTitle); songText.Children.Add(_songArtist);
-        var songRow = new StackPanel { Orientation = Orientation.Horizontal };
-        songRow.Children.Add(_songIcon); songRow.Children.Add(songText);
-        var keys = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 14, 0, 0) };
-        TextBlock Glyph(string t) => new() { Text = t, FontSize = 22, Foreground = Soft, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var dimFill = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
-        keys.Children.Add(Round(Glyph("⏮"), dimFill, 52));
-        keys.Children.Add(Round(_playKey, new SolidColorBrush(Color.FromArgb(0xEE, 0xFF, 0xFF, 0xFF)), 62));
-        keys.Children.Add(Round(Glyph("⏭"), dimFill, 52));
-        var songAll = new StackPanel();
-        songAll.Children.Add(songRow); songAll.Children.Add(keys);
-        songAll.Children.Add(new TextBlock { Text = "Phone: ⏮ ⏯ ⏭ on the Remote, Media or Music tab", FontSize = 13, Foreground = Faint, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0) });
-        _song.Child = songAll;
-        _verseBox.Children.Add(_song);
         _verseBox.RenderTransform = _drift;
         var root = _root;
         // The photos have their own layer, so their cross-fade order never covers the clock.
@@ -188,10 +143,7 @@ public sealed class LockScreenWindow : Window
         PreviewKeyDown += (_, e) =>
         {
             e.Handled = true;
-            if (IsScreensaver && e.Key is not (Key.MediaPlayPause or Key.MediaNextTrack or Key.MediaPreviousTrack)) { Dismiss(); return; }
-            // Only the PC's media keys get through, to the music.
-            var cmd = e.Key switch { Key.MediaPlayPause => "music.playpause", Key.MediaNextTrack => "music.next", Key.MediaPreviousTrack => "music.prev", _ => null };
-            if (cmd is not null) MusicKey?.Invoke(cmd);
+            if (IsScreensaver) Dismiss();
         };
         PreviewMouseDown += (_, e) => { e.Handled = true; if (IsScreensaver) Dismiss(); };
         PreviewMouseWheel += (_, e) => e.Handled = true;
@@ -331,7 +283,6 @@ public sealed class LockScreenWindow : Window
         var photos = st.SlideshowOn && !string.IsNullOrWhiteSpace(st.SlideshowFolder);
         _root.Background = !photos && st.LockBackground == "midnight" ? new SolidColorBrush(Color.FromRgb(0x0B, 0x14, 0x30)) : Brushes.Black;
         _photoLayer.Visibility = _veil.Visibility = photos ? Visibility.Visible : Visibility.Collapsed;
-        if (_music is { } m) SetMusic(m);
         _shownVerse = "\u0000"; // shows (or hides) the verse again on the next tick
         if (!photos) { _slides.Stop(); _slideFolder = ""; return; }
         _slides.Interval = TimeSpan.FromSeconds(Math.Max(5, st.SlideshowSeconds));

@@ -23,7 +23,7 @@ public sealed class WebAppWindow : Window
 
     public ForegroundKind Kind { get; }
 
-    /// <summary>The saved-login profile this window uses ("netflix", "web-bilibili", ...).</summary>
+    /// <summary>The saved-login profile this window uses ("netflix", "youtube", "web-...").</summary>
     public string ProfileName => _profile;
 
     /// <summary>Settings → YouTube picture (see AppSettings.YouTubeRenderMode), set by the shell.</summary>
@@ -127,6 +127,22 @@ public sealed class WebAppWindow : Window
     /// <summary>Netflix's episodes for the phone's picker (NetflixControl episodes()), JSON.</summary>
     public event Action<string>? NetflixEpisodes;
 
+    /// <summary>YouTube's own screen changed (its address after the #, such as "/search"): the shell offers the phone's keyboard there.</summary>
+    public event Action<string>? RouteChanged;
+
+    /// <summary>
+    /// Text from the phone when no TV keyboard is open: it goes into the page's focused text field (or the first text
+    /// field on screen), and Go presses Enter there.
+    /// </summary>
+    public void TypeIntoPage(string text, bool submit)
+    {
+        var js = "(function(t,go){var k=window.__kw;if(!k)return;var a=document.activeElement,tg=a&&(a.tagName||'').toLowerCase();" +
+            "if(!(tg==='input'||tg==='textarea'||(a&&a.isContentEditable))){var f=Array.prototype.filter.call(document.querySelectorAll(" +
+            "'input[type=search],input[type=text],input[type=email],input:not([type]),textarea'),function(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0;})[0];" +
+            "if(!f)return;f.focus();}k.clear();if(t)k.insert(t);if(go)k.submit();})(" + System.Text.Json.JsonSerializer.Serialize(text) + "," + (submit ? "true" : "false") + ")";
+        try { _ = _web.CoreWebView2?.ExecuteScriptAsync(js); } catch (Exception ex) { AppPaths.LogLine("web: " + ex.Message); }
+    }
+
     /// <summary>Opens another address in this window (a search from the phone).</summary>
     public void Go(string url) { try { _web.CoreWebView2?.Navigate(url); } catch (Exception ex) { AppPaths.LogLine("web: " + ex.Message); } }
 
@@ -171,6 +187,25 @@ public sealed class WebAppWindow : Window
     /// over pictures ("backplate") and change the site's colors. A TV app must look like the site: turn that off.
     /// YouTube's security policy blocks added style tags, so a constructed style sheet is used, with a tag as fallback.
     /// </summary>
+    /// <summary>
+    /// The mouse pointer hides on every page after 2.5 s without moving (and at once when a remote key is pressed), and
+    /// comes back when the mouse or the phone's mouse pad moves it. A TV shows no pointer over the picture.
+    /// </summary>
+    public const string IdleCursorScript = @"
+(function () {
+  if (window.__kwIdle) return; window.__kwIdle = true;
+  var css = 'html.kw-idle, html.kw-idle *{cursor:none!important}', t = 0, sheet = null;
+  function add() {
+    try { if (!sheet) { sheet = new CSSStyleSheet(); sheet.replaceSync(css); } if (document.adoptedStyleSheets.indexOf(sheet) < 0) document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sheet]); }
+    catch (x) { if (!document.getElementById('kw-idle-css') && document.head) { var s = document.createElement('style'); s.id = 'kw-idle-css'; s.textContent = css; document.head.appendChild(s); } }
+  }
+  function hide() { add(); document.documentElement.classList.add('kw-idle'); }
+  function wake() { document.documentElement.classList.remove('kw-idle'); clearTimeout(t); t = setTimeout(hide, 2500); }
+  document.addEventListener('mousemove', wake, true);
+  window.addEventListener('keydown', function () { hide(); }, true);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hide); else hide();
+})();";
+
     public const string NoForcedColorsScript = @"
 (function () {
   if (window.__kwColors) return; window.__kwColors = true;
@@ -189,7 +224,7 @@ public sealed class WebAppWindow : Window
 })();";
 
     /// <summary>
-    /// Player mode (a Bilibili episode picked on KwartoTV's own Bilibili screen): only the site's video player, fullscreen.
+    /// Player mode (a single video page): only the site's video player, fullscreen.
     /// OK = play/pause, ←/→ = 10 seconds, Back = back to the list. The player box is the video's closest container of the
     /// same size, so the site's own subtitles stay on the picture.
     /// </summary>
@@ -250,9 +285,8 @@ public sealed class WebAppWindow : Window
         {
             // YouTube may get extra switches (Settings → YouTube picture); its profile has its own browser, so they apply only there.
             var extra = Kind == ForegroundKind.YouTube ? " " + KwartoTV.Core.AppSettings.YouTubeBrowserArgs(YouTubeRenderMode) : "";
-            // The YouTube profile is shared with the music the phone plays (off screen), which needs its own switches: use the same ones.
             var options = new CoreWebView2EnvironmentOptions(
-                _profile == "youtube" ? MusicService.YouTubeArgs(YouTubeRenderMode) : _profile == "music" ? MusicService.MusicArgs : ("--autoplay-policy=no-user-gesture-required" + extra).Trim());
+                ("--autoplay-policy=no-user-gesture-required" + extra).Trim());
             var env = await CoreWebView2Environment.CreateAsync(null, AppPaths.Profile("webview-" + _profile), options);
             await _web.EnsureCoreWebView2Async(env);
             var core = _web.CoreWebView2;
@@ -279,6 +313,7 @@ public sealed class WebAppWindow : Window
             // The on-screen keyboard for text fields. YouTube TV has its own keyboard, so skip it there.
             if (Kind != ForegroundKind.YouTube) await core.AddScriptToExecuteOnDocumentCreatedAsync(WebTextTarget.PageScript);
             await core.AddScriptToExecuteOnDocumentCreatedAsync(NoForcedColorsScript);
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(IdleCursorScript);
             if (Kind == ForegroundKind.YouTube && YouTubeNoAv1) await core.AddScriptToExecuteOnDocumentCreatedAsync(NoAv1Script);
             // What the video does (play, pause, a jump, the speed), for the log: shows that each remote button worked.
             await core.AddScriptToExecuteOnDocumentCreatedAsync(@"(function () { if (window.__kwVid) return; window.__kwVid = 1;
@@ -287,6 +322,10 @@ public sealed class WebAppWindow : Window
     try { window.chrome.webview.postMessage('player:' + t + ' at ' + Math.round(v.currentTime) + 's' + (t === 'ratechange' ? ' x' + v.playbackRate : '')); } catch (x) { }
   }, true); }); })();");
             if (_videoOnly) await core.AddScriptToExecuteOnDocumentCreatedAsync(VideoOnlyScript);
+            // YouTube's TV screens are one page: report its screen (the part after #) whenever it changes.
+            if (Kind == ForegroundKind.YouTube) await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                "(function(){if(window.__kwRoute)return;window.__kwRoute=1;var last=null;function tell(){var h=(location.hash||'').split('?')[0];" +
+                "if(h!==last){last=h;try{window.chrome.webview.postMessage('route:'+h);}catch(x){}}}window.addEventListener('hashchange',tell);setInterval(tell,700);tell();})();");
             // Netflix and other websites are made for a mouse: add TV-style remote navigation and make them bigger for the couch.
             if (Kind == ForegroundKind.Netflix) await core.AddScriptToExecuteOnDocumentCreatedAsync(NetflixControl.Script);
             if (PlayerOnly) await core.AddScriptToExecuteOnDocumentCreatedAsync(PlayerOnlyScript);
@@ -300,6 +339,7 @@ public sealed class WebAppWindow : Window
             {
                 var msg = e.TryGetWebMessageAsString();
                 if (msg == "home") Dispatcher.BeginInvoke(() => HomeRequested?.Invoke());
+                else if (msg?.StartsWith("route:") == true) { var r = msg[6..]; Dispatcher.BeginInvoke(() => RouteChanged?.Invoke(r)); }
                 else if (msg == "chup") Dispatcher.BeginInvoke(() => ChannelUp?.Invoke());
                 else if (msg == "chdown") Dispatcher.BeginInvoke(() => ChannelDown?.Invoke());
                 else if (msg?.StartsWith("tvfocus:") == true && _focusLogs++ < 400) AppPaths.LogLine("web highlight: " + msg[8..]);
@@ -323,7 +363,7 @@ public sealed class WebAppWindow : Window
             {
                 // Signed in on the phone just before this window opened: use it and go straight to the home page.
                 PutCookies(core, signIn.Domain, signIn.Cookies);
-                if (!PlayerOnly) start = signIn.Home;   // an episode picked on the Bilibili screen still plays that episode
+                if (!PlayerOnly) start = signIn.Home;
             }
             else if (SignInService is { } service && KwartoTV.Core.PhoneSignIn.Find(service) is { } svc)
             {

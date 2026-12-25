@@ -2,11 +2,16 @@ namespace KwartoTV.Core;
 
 /// <summary>
 /// A search said (voice) or typed on the phone for one of the TV's apps: "app.search" with "app|words",
-/// app = netflix, youtube, bilibili, music or channels.
+/// app = netflix, youtube or channels.
 /// </summary>
 public static class AppSearch
 {
-    public static readonly string[] Apps = { "netflix", "youtube", "bilibili", "music", "channels" };
+    public static readonly string[] Apps = { "netflix", "youtube", "channels" };
+
+    public const int MaxQuery = 64;
+
+    /// <summary>Words to search for: not empty, at most MaxQuery characters, no control characters.</summary>
+    public static bool IsQuery(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= MaxQuery && !s.Any(char.IsControl);
 
     public static bool TryParse(string? arg, out string app, out string query)
     {
@@ -15,7 +20,7 @@ public static class AppSearch
         if (bar <= 0) return false;
         var a = arg![..bar];
         var q = arg[(bar + 1)..].Trim();
-        if (Array.IndexOf(Apps, a) < 0 || !Music.IsQuery(q)) return false;
+        if (Array.IndexOf(Apps, a) < 0 || !IsQuery(q)) return false;
         app = a; query = q;
         return true;
     }

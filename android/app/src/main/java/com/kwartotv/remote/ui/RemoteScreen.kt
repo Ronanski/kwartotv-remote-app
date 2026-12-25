@@ -27,7 +27,6 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Replay10
@@ -116,10 +115,10 @@ import com.kwartotv.remote.net.Conn
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Five tabs: the remote itself, channels, music, the lock screen, and everything else (typing, mouse, apps, power). */
+/** Four tabs: the remote itself, channels, the lock screen, and the rest (more apps, a playlist link, power). */
 private enum class Tab(val label: String, val icon: ImageVector) {
     Remote("Remote", Icons.Rounded.SettingsRemote), Channels("Channels", Icons.Rounded.LiveTv),
-    Music("Music", Icons.Rounded.MusicNote), Lock("Lock", Icons.Rounded.Lock), More("More", Icons.Rounded.MoreVert)
+    Lock("Lock", Icons.Rounded.Lock), More("More", Icons.Rounded.MoreVert)
 }
 
 @Composable
@@ -134,8 +133,8 @@ fun RemoteScreen(vm: AppViewModel) {
     var tab by rememberSaveable { mutableStateOf(Tab.Remote) }
     var morePart by rememberSaveable { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
-    var swipe by remember { mutableStateOf(vm.padKind == 1) }
-    // Sign in to Netflix / Bilibili for the TV on the phone (from the menu, or when the TV asks).
+    var padMode by remember { mutableStateOf(PadMode.entries.getOrElse(vm.padKind) { PadMode.DPad }) }
+    // Sign in to Netflix for the TV on the phone (from the menu, or when the TV asks).
     var signInFor by remember { mutableStateOf<String?>(null) }
     SignInForTv(vm, signInFor) { signInFor = null }
 
@@ -190,7 +189,7 @@ fun RemoteScreen(vm: AppViewModel) {
             val netflixWorkspace = tab == Tab.Remote && tvNow == "netflix" && !netflixAway
             val ownBar = netflixWorkspace || tab == Tab.Lock
             // ---- header: the TV (tap for other TVs, sign-ins and settings) and the connection
-            if (!ownBar) Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!ownBar) Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     val (label, color) = when (conn) {
                         Conn.Connected -> "Connected" to Ok
@@ -217,9 +216,7 @@ fun RemoteScreen(vm: AppViewModel) {
                             )
                         }
                         DropdownMenuItem(text = { Text("+  Add another TV") }, onClick = { menu = false; vm.adding.value = true })
-                        DropdownMenuItem(text = { Text(if (swipe) "Use the D-pad" else "Use the swipe pad") }, onClick = { menu = false; swipe = !swipe; vm.padKind = if (swipe) 1 else 0 })
                         DropdownMenuItem(text = { Text("Sign in to Netflix for the TV") }, onClick = { menu = false; signInFor = "netflix" })
-                        DropdownMenuItem(text = { Text("Sign in to Bilibili for the TV") }, onClick = { menu = false; signInFor = "bilibili" })
                         DropdownMenuItem(text = { Text("Reconnect") }, onClick = { menu = false; vm.reconnect() })
                         DropdownMenuItem(text = { Text("Check for updates") }, onClick = { menu = false; vm.checkForUpdate(manual = true) })
                         DropdownMenuItem(text = { Text("Forget ${tv.name}") }, onClick = { menu = false; vm.forget(tv) })
@@ -242,11 +239,11 @@ fun RemoteScreen(vm: AppViewModel) {
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (tab) {
-                    Tab.Remote -> if (netflixWorkspace) NetflixWorkspace(vm, send, onBack = { netflixAway = true }, voice = say, openType = { morePart = 0; tab = Tab.More })
-                        else RemoteTab(vm, send, onSignIn = { signInFor = it }, voice = say, openKeyboard = { morePart = 0; tab = Tab.More }, openMusic = { tab = Tab.Music },
-                            openLock = { tab = Tab.Lock }, swipe = swipe, openNetflix = { netflixAway = false; send(Cmd.APP_NETFLIX, null) })
+                    Tab.Remote -> if (netflixWorkspace) NetflixWorkspace(vm, send, onBack = { netflixAway = true }, voice = say, openType = { client.askText() })
+                        else RemoteTab(vm, send, onSignIn = { signInFor = it }, voice = say, openType = { client.askText() },
+                            openLock = { tab = Tab.Lock }, pad = padMode, setPad = { padMode = it; vm.padKind = it.ordinal },
+                            openNetflix = { netflixAway = false; send(Cmd.APP_NETFLIX, null) })
                     Tab.Channels -> ChannelsTab(vm, send)
-                    Tab.Music -> MusicTab(vm)
                     Tab.Lock -> LockTab(vm, send)
                     Tab.More -> MoreTab(send, morePart) { morePart = it }
                 }
@@ -292,22 +289,21 @@ internal fun SeekBar(pos: Float, dur: Float, drag: Float?, onDrag: (Float) -> Un
     }
 }
 
-/** Everything that is not used all the time: typing, the mouse, more apps, and power. */
+/** What is not used all the time: more apps, a playlist link, and power. */
 @Composable
 private fun MoreTab(send: (String, String?) -> Unit, part: Int, setPart: (Int) -> Unit) {
     val ctx = LocalContext.current
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Keyboard", "Mouse", "Apps", "Power").forEachIndexed { i, name ->
+            listOf("Apps", "Playlist", "Power").forEachIndexed { i, name ->
                 FilterChip(selected = part == i, onClick = { Haptics.click(ctx); setPart(i) }, label = { Text(name) })
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (part) {
-                1 -> Column(Modifier.verticalScroll(rememberScrollState())) { MousePad(send) }
-                2 -> MoreApps(send)
-                3 -> PowerTab(send)
-                else -> KeysTab(send)
+                1 -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) { SendLinkBox(send) }
+                2 -> PowerTab(send)
+                else -> MoreApps(send)
             }
         }
     }
@@ -335,68 +331,6 @@ private fun MoreApps(send: (String, String?) -> Unit) {
                 }
                 if (pair.size == 1) Box(Modifier.weight(1f))
             }
-        }
-    }
-}
-
-@Composable
-internal fun Touchpad(send: (String, String?) -> Unit) {
-    val context = LocalContext.current
-    val step = with(LocalDensity.current) { 44.dp.toPx() }
-    Box(
-        Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
-            .pointerInput(Unit) { detectTapGestures(onTap = { Haptics.heavy(context); send(Cmd.OK, null) }, onLongPress = { Haptics.heavy(context); send(Cmd.BACK, null) }) }
-            .pointerInput(step) {
-                var acc = Offset.Zero
-                detectDragGestures(onDragStart = { acc = Offset.Zero }) { change, drag ->
-                    change.consume()
-                    acc += drag
-                    while (abs(acc.x) >= step || abs(acc.y) >= step) {
-                        Haptics.tick(context)
-                        if (abs(acc.x) >= abs(acc.y)) {
-                            send(if (acc.x > 0) Cmd.RIGHT else Cmd.LEFT, null); acc = Offset(acc.x - step * (if (acc.x > 0) 1 else -1), 0f)
-                        } else {
-                            send(if (acc.y > 0) Cmd.DOWN else Cmd.UP, null); acc = Offset(0f, acc.y - step * (if (acc.y > 0) 1 else -1))
-                        }
-                    }
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("Swipe to move\nTap = OK  ·  Long press = Back", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    }
-}
-
-/** Moves the mouse pointer on the TV: drag = move, tap = click, long press = right click. For websites such as Netflix. */
-@Composable
-private fun MousePad(send: (String, String?) -> Unit) {
-    val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(
-            Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
-                .pointerInput(Unit) { detectTapGestures(onTap = { Haptics.click(context); send(Cmd.MOUSE_CLICK, null) }, onLongPress = { Haptics.heavy(context); send(Cmd.MOUSE_RIGHT, null) }) }
-                .pointerInput(Unit) {
-                    var ax = 0f
-                    var ay = 0f
-                    var last = 0L
-                    detectDragGestures(onDragStart = { ax = 0f; ay = 0f; last = 0L }) { change, drag ->
-                        change.consume()
-                        ax += drag.x * 2.2f; ay += drag.y * 2.2f
-                        val now = System.currentTimeMillis()
-                        if (now - last >= 25) {
-                            val dx = ax.roundToInt().coerceIn(-300, 300); val dy = ay.roundToInt().coerceIn(-300, 300)
-                            if (dx != 0 || dy != 0) { send(Cmd.MOUSE_MOVE, "$dx,$dy"); ax = 0f; ay = 0f; last = now }
-                        }
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("Drag to move the pointer\nTap = click  ·  Long press = right click", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            RemoteKey("Click", "Mouse click", Modifier.weight(1f), fontSize = 18) { send(Cmd.MOUSE_CLICK, null) }
-            RemoteKey("▲ Scroll", "Scroll up", Modifier.weight(1f), repeat = true, fontSize = 16) { send(Cmd.MOUSE_SCROLL, "-2") }
-            RemoteKey("▼ Scroll", "Scroll down", Modifier.weight(1f), repeat = true, fontSize = 16) { send(Cmd.MOUSE_SCROLL, "2") }
         }
     }
 }
@@ -554,43 +488,13 @@ private fun ChannelKeypad(send: (String, String?) -> Unit) {
     }
 }
 
-@Composable
-private fun KeysTab(send: (String, String?) -> Unit) {
-    var text by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Select a text box on the TV, then type here. Letters appear on the TV as you type.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-        OutlinedTextField(
-            value = text,
-            onValueChange = { new ->
-                val old = text
-                when {
-                    new.length > old.length && new.startsWith(old) -> new.substring(old.length).chunked(40).forEach { send(Cmd.TEXT, it) }
-                    new.length < old.length && old.startsWith(new) -> repeat(old.length - new.length) { send(Cmd.BACKSPACE, null) }
-                    else -> { repeat(old.length) { send(Cmd.BACKSPACE, null) }; new.chunked(40).forEach { send(Cmd.TEXT, it) } }
-                }
-                text = new
-            },
-            label = { Text("Type on the TV") },
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
-            keyboardActions = KeyboardActions(onSend = { send(Cmd.ENTER, null); text = "" }),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            RemoteKey("Delete", "Backspace", Modifier.weight(1f), repeat = true, icon = Icons.AutoMirrored.Rounded.Backspace) { send(Cmd.BACKSPACE, null); if (text.isNotEmpty()) text = text.dropLast(1) }
-            RemoteKey("Back", "Back", Modifier.weight(1f), icon = Icons.AutoMirrored.Rounded.ArrowBack) { send(Cmd.BACK, null) }
-            RemoteKey("Enter", "Enter", Modifier.weight(1f), primary = true, icon = Icons.AutoMirrored.Rounded.KeyboardReturn) { send(Cmd.ENTER, null); text = "" }
-        }
-        SendLinkBox(send)
-    }
-}
-
 /** Paste a playlist (or stream) link on the phone and send it: the TV adds it and opens the channel picker. */
 @Composable
 private fun SendLinkBox(send: (String, String?) -> Unit) {
     val context = LocalContext.current
     var link by remember { mutableStateOf("") }
-    Text("Send a playlist link to the TV", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp))
-    Text("Paste an .m3u / .m3u8 link here instead of typing it on the TV. The TV downloads it and lets you choose the channels.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+    Text("Send a playlist link to the TV", style = T.head, color = Ink, modifier = Modifier.padding(top = 4.dp))
+    Text("Paste an .m3u or .m3u8 link instead of typing it on the TV. The TV downloads it and lets you choose the channels.", style = T.cap, color = Muted)
     OutlinedTextField(
         value = link, onValueChange = { link = it.trim() }, singleLine = true,
         label = { Text("https://…/playlist.m3u") },

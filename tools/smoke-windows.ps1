@@ -265,28 +265,6 @@ Check ($hl.Count -ge 3) "Netflix: arrow keys move the TV highlight ($($hl.Count)
 Keys "{F1}"
 Start-Sleep -Seconds 2
 
-# Bilibili as KwartoTV's own TV screen: rows of posters from bilibili.tv's lists; OK plays only the video; Back returns.
-Keys "{F11}"
-Start-Sleep -Seconds 12
-Shot "32-bilibili-screen"
-$bl = @(Get-Content (Join-Path $data "log.txt") | Where-Object { $_ -match "bilibili: " })
-$bl | Select-Object -Last 6 | ForEach-Object { Write-Host "bilibili log: $_" }
-$rowsLine = $bl | Where-Object { $_ -match "bilibili: (\d+) rows, (\d+) shows" } | Select-Object -Last 1
-Check ($rowsLine -match "bilibili: ([1-9]\d*) rows, ([1-9]\d*) shows") "Bilibili screen: rows of shows load ($rowsLine)"
-Keys "{DOWN}"
-Keys "{ENTER}"
-Start-Sleep -Seconds 25
-Shot "33-bilibili-playing"
-$bl2 = @(Get-Content (Join-Path $data "log.txt") | Where-Object { $_ -match "bilibili: play|web player:" })
-$bl2 | Select-Object -Last 4 | ForEach-Object { Write-Host "bilibili log: $_" }
-Check (@($bl2 | Where-Object { $_ -match "bilibili: play" }).Count -ge 1) "Bilibili screen: OK on a show opens it"
-Warn (@($bl2 | Where-Object { $_ -match "web player:" }).Count -ge 1) "Bilibili: the episode's video player was found and made fullscreen"
-Keys "{ESC}"
-Start-Sleep -Seconds 2
-Shot "33b-bilibili-back"
-Keys "{F1}"
-Start-Sleep -Seconds 2
-
 # Lock screen: Ctrl+L shows the clock and locks the TV; keys on the PC must not get past it (only the phone unlocks).
 Keys "^l"
 Start-Sleep -Seconds 3
@@ -316,8 +294,8 @@ Check ((Test-Path $navReport) -and (Select-String -Path $navReport -Pattern "RES
 Stop-Process -Id $na.Id -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
 
-# YouTube Music from the phone: a paired phone locks the TV, searches a song, plays it; the lock screen shows it.
-$token = "smoke-music-token"
+# A paired phone drives the TV: it connects, then uses every screen with phone buttons only.
+$token = "smoke-phone-token"
 $hash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($token)))
 Set-Content -Path (Join-Path $data "devices.json") -Value ("[{""Id"":""smoke001"",""Name"":""Smoke phone"",""TokenHash"":""$hash"",""PairedAt"":""2026-01-01T00:00:00+00:00"",""Blocked"":false}]") -Encoding UTF8
 $logBefore = @(Get-Content (Join-Path $data "log.txt") -ErrorAction SilentlyContinue).Count
@@ -328,7 +306,6 @@ for ($i = 0; $i -lt 40 -and -not $port; $i++) {
     $l = @(Get-Content (Join-Path $data "log.txt") -ErrorAction SilentlyContinue) | Select-Object -Skip $logBefore | Where-Object { $_ -match "remote: listening on port (\d+)" } | Select-Object -Last 1
     if ($l -match "port (\d+)") { $port = $Matches[1] }
 }
-$musicResults = $null
 try {
     $ws = [System.Net.WebSockets.ClientWebSocket]::new()
     $ws.ConnectAsync([Uri]"ws://127.0.0.1:$port/ws?device=smoke001&token=$token", [Threading.CancellationToken]::None).Wait(10000) | Out-Null
@@ -356,36 +333,6 @@ try {
         return $null
     }
     Check ($ws.State -eq "Open") "a paired phone connects (port $port)"
-    WsSend "power.screenoff" $null
-    Start-Sleep -Seconds 2
-    WsSend "music.search" "Ben&Ben Maybe the Night"
-    $musicResults = WsReceiveUntil "music.results" 45
-    $count = if ($musicResults) { @($musicResults.items).Count } else { 0 }
-    if ($musicResults) { @($musicResults.items) | Select-Object -First 5 | ForEach-Object { Write-Host "music result: $($_.id) $($_.title) - $($_.artist)" } }
-    Check ($count -gt 0) "music: a song search from the phone finds songs on the TV ($count)"
-    if ($count -gt 0) {
-        WsSend "music.play" (@($musicResults.items)[0].id)
-        $playing = $null
-        $deadline = (Get-Date).AddSeconds(40)
-        while ((Get-Date) -lt $deadline -and -not $playing) { $m = WsReceiveUntil "music" 10; if ($m -and $m.playing -and $m.title) { $playing = $m } }
-        if ($playing) { Write-Host "music now: $($playing.title) - $($playing.artist)" }
-        Warn ($null -ne $playing) "music: the picked song plays on the TV and the phone sees its title"
-        Start-Sleep -Seconds 2
-        Shot "36-lock-screen-with-music"
-        WsSend "music.next" $null
-        $next = $null
-        $deadline = (Get-Date).AddSeconds(30)
-        while ((Get-Date) -lt $deadline -and -not $next) { $m = WsReceiveUntil "music" 10; if ($m -and $m.title -and $playing -and $m.title -ne $playing.title) { $next = $m } }
-        Warn ($null -ne $next) "music: next song from the phone ($($next.title))"
-        WsSend "music.playpause" $null
-        $paused = $null
-        $deadline = (Get-Date).AddSeconds(15)
-        while ((Get-Date) -lt $deadline -and -not $paused) { $m = WsReceiveUntil "music" 5; if ($m -and -not $m.playing -and $m.on) { $paused = $m } }
-        Warn ($null -ne $paused) "music: pause from the phone, while the TV is locked"
-    }
-    WsSend "music.stop" $null
-    WsSend "power.screenon" $null
-    Start-Sleep -Seconds 1
 
     # ---- Full control from the phone: every screen opened, used and left with phone buttons only (no PC keys).
     function WsCmd($cmd, $arg) {
@@ -423,26 +370,6 @@ try {
     Phone "app.livetv" $null "player: opening" 25 "Live TV plays a channel" "40-phone-live-tv"
     Phone "channel.next" $null "player: opening" 25 "channel up changes the channel" $null
     Phone "nav.home" $null "home" 10 "Home button leaves the player" $null
-    Phone "app.ytmusic" $null "page: Music" 10 "YouTube Music opens its TV screen" "41-phone-youtube-music"
-    Phone "nav.down" $null $null 5 "arrows work on the YouTube Music screen" $null
-    Phone "app.bilibili" $null "page: Bilibili" 10 "Bilibili opens its TV screen" "42-phone-bilibili"
-    Start-Sleep -Seconds 8
-    # The phone's keyboard: Search, OK on the box (the TV keyboard opens), type on the phone, Enter, then Search.
-    Phone "nav.ok" $null $null 5 "OK on Bilibili's Search" $null
-    Start-Sleep -Seconds 1
-    Phone "nav.ok" $null "keyboard: box waiting" 8 "OK on the search box opens the TV keyboard" $null
-    Phone "key.text" "hello" "keyboard: typed 5 into the box" 5 "letters typed on the phone go into the TV's box" "42b-phone-typed"
-    Phone "key.backspace" $null $null 5 "phone backspace" $null
-    Phone "key.text" "o" "keyboard: typed 1 into the box" 5 "more letters after a backspace" $null
-    Phone "key.enter" $null "keyboard: enter into the box" 5 "phone Enter finishes the box" $null
-    Start-Sleep -Seconds 1
-    Phone "nav.ok" $null 'bilibili: search "hello"' 15 "the typed text is searched" "42c-phone-search"
-    Phone "nav.home" $null "home" 10 "Home after the search" $null
-    Phone "app.bilibili" $null "page: Bilibili" 10 "Bilibili again" $null
-    Start-Sleep -Seconds 3
-    Phone "nav.down" $null $null 5 "arrow down to the Bilibili rows" $null
-    Phone "nav.ok" $null "bilibili: play" 15 "OK on a Bilibili show plays it" "43-phone-bilibili-play"
-    Phone "nav.back" $null "web: closed web-bilibili" 15 "Back from a Bilibili show returns to the rows" "44-phone-bilibili-back"
     Phone "app.youtube" $null "web: open YouTube" 10 "YouTube opens" "45-phone-youtube"
     Start-Sleep -Seconds 10
     Phone "nav.down" $null $null 5 "arrows inside YouTube" $null
@@ -467,13 +394,7 @@ try {
     Phone "app.search" "youtube|lofi hip hop" "web: open YouTube" 10 "voice search opens YouTube on the results" $null
     Start-Sleep -Seconds 10; Shot "47c-phone-voice-youtube"
     Phone "nav.home" $null "web: closed youtube" 10 "Home after the YouTube search" $null
-    Phone "app.search" "bilibili|naruto" 'bilibili: search "naruto"' 25 "voice search on Bilibili" "47d-phone-voice-bilibili"
-    Phone "app.search" "music|Ben&Ben Maybe the Night" 'music: search "Ben&Ben Maybe the Night"' 25 "voice search on YouTube Music" "47e-phone-voice-music"
     Phone "nav.home" $null "home" 10 "Home after the voice searches" $null
-    Phone "music.play" "dQw4w9WgXcQ" "page: Music" 10 "a song picked on the phone shows the TV's YouTube Music screen" "47b-phone-music-screen"
-    $fgMsg = WsReceiveUntil "fg" 5
-    Warn ($null -ne $fgMsg -and $fgMsg.app -eq "Music") "phone: the phone is told the TV shows YouTube Music ($(if ($fgMsg) { $fgMsg.app }))"
-    Phone "music.stop" $null "music: stopped" 10 "music stops from the phone" $null
     # CI machines have no sound card, so volume is reported, not required.
     $v = WsCmd "media.volup" $null; Warn ($null -ne $v -and $v.ok) "phone: volume up ($(if ($v) { $v.error }))"
     $v = WsCmd "media.voldown" $null; Warn ($null -ne $v -and $v.ok) "phone: volume down ($(if ($v) { $v.error }))"
@@ -523,8 +444,6 @@ try {
     Effect "app.settings" $null "page: Settings" 10 "Settings"
     foreach ($k in "nav.down", "nav.down", "nav.up", "nav.up") { Effect $k $null "focus: (?!.*stayed)" 5 "arrow in Settings" }
     Effect "nav.back" $null "page: Home|home" 10 "Back from Settings"
-    Effect "app.ytmusic" $null "page: Music" 10 "YouTube Music screen"
-    foreach ($k in "nav.down", "nav.right", "nav.left") { Effect $k $null $focus 5 "arrow on the YouTube Music screen" }
     # Live TV: play/pause, channels up/down/last/number, typed digits, the channel list, favorite.
     Effect "app.livetv" $null "player: opening" 25 "Live TV"
     Start-Sleep -Seconds 4
@@ -545,49 +464,13 @@ try {
     Effect "nav.back" $null $null 5 "Back closes the channel list"
     Shot "50-buttons-live"
     Effect "nav.home" $null "home" 10 "Home from Live TV"
-    # A Bilibili episode: OK plays, play/pause, ±10 s from the phone, ◀ ▶ on the D-pad, Back.
-    Effect "app.bilibili" $null "page: Bilibili" 10 "Bilibili screen"
-    Start-Sleep -Seconds 6
-    foreach ($k in "nav.down", "nav.right", "nav.left") { Effect $k $null $focus 5 "arrow on the Bilibili screen" }
-    Effect "nav.ok" $null "bilibili: play" 15 "OK plays a show"
-    Start-Sleep -Seconds 12
-    Effect "media.playpause" $null "web player: (pause|play) at" 10 "play/pause the episode" -soft
-    Effect "media.playpause" $null "web player: (pause|play) at" 10 "play/pause the episode again" -soft
-    Effect "media.seek" "10" "web player: seeked at" 10 "+10 s" -soft
-    Effect "media.seek" "-10" "web player: seeked at" 10 "-10 s" -soft
-    Effect "nav.right" $null "web player: seeked at" 10 "▶ on the D-pad skips 10 s" -soft
-    Effect "nav.left" $null "web player: seeked at" 10 "◀ on the D-pad goes back 10 s" -soft
-    Effect "nav.ok" $null "web player: (pause|play) at" 10 "OK on the D-pad pauses" -soft
-    Shot "51-buttons-bilibili-video"
-    Effect "nav.back" $null "web: closed web-bilibili" 15 "Back leaves the episode"
-    # Typing a whole text at once (the phone's type box) into a TV box, then searching it.
-    Effect "nav.home" $null "home" 10 "Home"
-    Effect "app.bilibili" $null "page: Bilibili" 10 "Bilibili for the type box"
-    Start-Sleep -Seconds 3
-    # up to the top, then left to the Search button (the log says where the highlight is)
-    # up until the highlight is on the row of Bilibili's own buttons (Search, Reload, Website), then left to Search
-    $onSearch = $false; $onTop = $false
-    for ($i = 0; $i -lt 10 -and -not $onTop; $i++) {
-        $from = LogCount; $null = WsCmd "nav.up" $null; Start-Sleep -Milliseconds 400
-        $hit = WaitLog $from "focus: Button (.*Search|Reload|Website / sign in) @" 1
-        $onTop = $null -ne $hit; $onSearch = $onTop -and $hit -match "Search @"
-    }
-    for ($i = 0; $i -lt 4 -and -not $onSearch; $i++) {
-        $from = LogCount; $null = WsCmd "nav.left" $null; Start-Sleep -Milliseconds 400
-        $onSearch = $null -ne (WaitLog $from "focus: Button .*Search @" 1)
-    }
-    Check $onSearch "button: the arrows reach Bilibili's Search button"
-    if (-not $onSearch) { @(Get-Content $logPath -ErrorAction SilentlyContinue) | Select-Object -Last 40 | ForEach-Object { Write-Host "app log: $_" } }
-    Effect "nav.ok" $null "focus: TextBox" 5 "OK on Search opens the search box"
-    Start-Sleep -Seconds 1
-    Effect "nav.ok" $null "keyboard: box waiting" 8 "OK on the box"
-    Effect "text.set" "1:kimetsu" $null 5 "the type box sends the whole text"
-    Start-Sleep -Seconds 1
-    Effect "nav.ok" $null 'bilibili: search "kimetsu"' 15 "the whole text is searched"
-    Effect "nav.home" $null "home" 10 "Home"
     # YouTube: on the results of a search, OK plays, then play/pause, ±10 s, next video (CI machines may get YouTube's bot check).
     Effect "app.search" "youtube|lofi hip hop" "web: open YouTube" 10 "YouTube search"
     Start-Sleep -Seconds 10
+    # Typing on the phone: on YouTube's search screen the phone's keyboard is offered, and Search shows the results.
+    Warn ($null -ne (WaitLog $logBefore "keyboard: box waiting \(search\)" 3)) "YouTube's search screen asks the phones for text"
+    Effect "text.set" "1:kimetsu" 'search: youtube "kimetsu"' 15 "text typed on the phone searches YouTube"
+    Start-Sleep -Seconds 8
     Effect "nav.ok" $null "web player: play at" 25 "OK plays the first result" -soft
     Start-Sleep -Seconds 5
     Effect "media.playpause" $null "web player: (pause|play) at" 10 "YouTube play/pause" -soft
@@ -625,8 +508,8 @@ try {
     $phoneErrors | Select-Object -First 5 | ForEach-Object { Write-Host "phone error: $_" }
     Check ($phoneErrors.Count -eq 0) "phone: no app errors while the phone drove every screen ($($phoneErrors.Count))"
 }
-catch { Write-Host "music check error: $_"; Check $false "music check ran" }
-@(Get-Content (Join-Path $data "log.txt") -ErrorAction SilentlyContinue) | Select-Object -Skip $logBefore | Where-Object { $_ -match "music|screen:" } | ForEach-Object { Write-Host "music log: $_" }
+catch { Write-Host "phone check error: $_"; Check $false "phone check ran" }
+@(Get-Content (Join-Path $data "log.txt") -ErrorAction SilentlyContinue) | Select-Object -Skip $logBefore | Where-Object { $_ -match "keyboard:|screen:" } | ForEach-Object { Write-Host "phone log: $_" }
 Stop-Process -Id $mp.Id -Force -ErrorAction SilentlyContinue
 $blocker.Stop()
 if ($fail -gt 0) { throw "$fail smoke check(s) failed" }

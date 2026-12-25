@@ -49,19 +49,6 @@ object Cmd {
     /** A sign-in made on the phone, handed to the TV: "netflix|cookie=value; ...". */
     const val SIGN_IN = "web.signin"
 
-    // YouTube Music on the TV (plays on behind the lock screen)
-    const val MUSIC_OPEN = "music.open"
-    const val MUSIC_PLAY_PAUSE = "music.playpause"
-    const val MUSIC_NEXT = "music.next"
-    const val MUSIC_PREV = "music.prev"
-    const val MUSIC_STOP = "music.stop"
-    const val MUSIC_SEARCH = "music.search"
-    const val MUSIC_PLAY = "music.play"
-    /** Opens YouTube Music's sign-in on the TV (for Premium: no ads). */
-    const val MUSIC_SIGNIN = "music.signin"
-    /** Ask the TV for YouTube Music's Quick picks (shown before anything is searched). */
-    const val MUSIC_HOME = "music.home"
-
     const val MOUSE_MOVE = "mouse.move"
     const val MOUSE_CLICK = "mouse.click"
     const val MOUSE_RIGHT = "mouse.rightclick"
@@ -74,8 +61,7 @@ object Cmd {
     const val APP_LIVE = "app.livetv"
     const val APP_YOUTUBE = "app.youtube"
     const val APP_NETFLIX = "app.netflix"
-    const val APP_BILIBILI = "app.bilibili"
-    const val APP_YTMUSIC = "app.ytmusic"
+    const val APP_LIBRARY = "app.library"
     /** Sleep timer: minutes (0 = off). At the end the TV stops what plays and locks. */
     const val SLEEP_TIMER = "power.timer"
     // Netflix's own player on the TV
@@ -106,7 +92,7 @@ object Cmd {
     const val LOCK_PHOTO = "lock.photo"
     /** Asks for the folders the photos can come from (the TV answers with "lock.folders"). */
     const val LOCK_FOLDERS = "lock.folders"
-    /** A search said or typed on the phone: "app|words" (netflix, youtube, bilibili, music, channels). */
+    /** A search said or typed on the phone: "app|words" (netflix, youtube, channels). */
     const val APP_SEARCH = "app.search"
     /** An app of the TV's catalog, by id (arg). */
     const val APP_OPEN = "app.open"
@@ -164,12 +150,10 @@ sealed interface TvMessage {
     data class Scanning(val scan: Scan) : TvMessage
     data class TextWanted(val request: TextRequest?) : TvMessage
     data class SignInWanted(val request: SignInRequest) : TvMessage
-    data class MusicNow(val music: MusicState) : TvMessage
-    /** What the TV shows now: "netflix", "youtube", "live", "Home", "Music"… (the remote shows the buttons for it). */
+    /** What the TV shows now: "netflix", "youtube", "live", "Home"… (the remote shows the buttons for it). */
     data class Foreground(val app: String) : TvMessage
     /** The TV saw a phone app release with this build. */
     data class AppUpdate(val versionCode: Long) : TvMessage
-    data class MusicFound(val results: MusicResults) : TvMessage
     /** Netflix's Audio & Subtitles (empty lists: no video playing). */
     data class NetflixTracksNow(val tracks: NetflixTracks) : TvMessage
     /** What Netflix plays on the TV (every second while a video is open). */
@@ -191,10 +175,8 @@ fun parseTvMessage(text: String): TvMessage = try {
         "scan" -> TvMessage.Scanning(parseScan(o))
         "text" -> TvMessage.TextWanted(parseTextRequest(o))
         "signin" -> parseSignIn(o)?.let { TvMessage.SignInWanted(it) } ?: TvMessage.Unknown
-        "music" -> TvMessage.MusicNow(parseMusic(o))
         "appupdate" -> TvMessage.AppUpdate(o.optLong("versionCode"))
         "fg" -> TvMessage.Foreground(o.optString("app").take(40))
-        "music.results" -> TvMessage.MusicFound(parseMusicResults(o))
         "netflix.now" -> TvMessage.NetflixNowPlaying(NetflixPlaying(o.optString("title").take(120), o.optString("episode").take(120),
             o.optInt("pos").coerceIn(0, 86400), o.optInt("dur").coerceIn(0, 86400), o.optBoolean("paused"), o.optDouble("rate", 1.0), o.optBoolean("still"),
             o.optJSONObject("modal")?.let { m -> NetflixTitleOpen(m.optString("title").take(120), m.optString("play").take(40), m.optString("id").take(12)) }))
@@ -261,7 +243,7 @@ fun clock(seconds: Int): String {
 
 /** Which app a search said on the phone goes to, from what the TV shows (null: ask which). */
 fun searchAppFor(tvApp: String): String? = when (tvApp) {
-    "netflix" -> "netflix"; "youtube" -> "youtube"; "Bilibili", "web-bilibili" -> "bilibili"; "Music" -> "music"; "live" -> "channels"
+    "netflix" -> "netflix"; "youtube" -> "youtube"; "live" -> "channels"
     else -> null
 }
 
@@ -328,7 +310,7 @@ fun filterLineup(channels: List<LineupChannel>, query: String, group: String?): 
 data class TextRequest(val kind: String, val title: String?, val value: String)
 
 /**
- * Sign in to a service (Netflix, Bilibili) on the phone for the TV. [page] is the service's own sign-in page; signed in
+ * Sign in to a service (Netflix) on the phone for the TV. [page] is the service's own sign-in page; signed in
  * means the [sessionCookie] is set for [domain]. [done]: the TV says it is signed in now.
  */
 data class SignInRequest(val service: String, val name: String, val page: String, val domain: String, val done: Boolean) {
@@ -342,9 +324,6 @@ val SIGN_IN_SERVICES = mapOf(
     // Netflix keeps NetflixId for visitors too, so it counts only once the page is past the sign-in. On a phone Netflix
     // often goes to its "get the app" or account pages instead of /browse: anything that is not a sign-in/sign-up page.
     "netflix" to SignInService("netflix", "Netflix", "https://www.netflix.com/login", "netflix.com", "NetflixId", listOf("/browse", "/profiles", "/youraccount", "/account", "/title", "/watch", "/mobile", "/latest", "/search", "/settings")),
-    "bilibili" to SignInService("bilibili", "Bilibili", "https://www.bilibili.tv/en/login", "bilibili.tv", "SESSDATA", emptyList()),
-    // Signed in on the TV itself (Google's sign-in); the TV only tells the phone when it is done.
-    "ytmusic" to SignInService("ytmusic", "YouTube Music", "https://music.youtube.com/", "youtube.com", "SAPISID", emptyList()),
 )
 
 fun parseSignIn(o: JSONObject): SignInRequest? {
@@ -445,35 +424,6 @@ fun parseHostPort(text: String): Pair<String, Int?>? {
         return t.substring(0, i) to port
     }
     return t to null
-}
-
-/** What YouTube Music on the TV is playing. */
-data class MusicState(val on: Boolean, val playing: Boolean, val title: String, val artist: String, val art: String?)
-
-data class MusicTrack(val id: String, val title: String, val artist: String)
-
-/** Songs found for [query]; [error] when the search did not work. */
-data class MusicResults(val query: String, val tracks: List<MusicTrack>, val error: Boolean)
-
-fun parseMusic(o: JSONObject) = MusicState(
-    on = o.optBoolean("on"), playing = o.optBoolean("playing"),
-    title = o.optString("title").take(120), artist = o.optString("artist").take(120),
-    art = o.text("art")?.takeIf { it.startsWith("https://") },
-)
-
-private val TRACK_ID = Regex("^[A-Za-z0-9_-]{11}$")
-
-fun parseMusicResults(o: JSONObject): MusicResults {
-    val arr = o.optJSONArray("items")
-    val list = ArrayList<MusicTrack>()
-    if (arr != null) for (i in 0 until minOf(arr.length(), 30)) {
-        val t = arr.optJSONObject(i) ?: continue
-        val id = t.optString("id")
-        val title = t.optString("title").take(120)
-        if (!TRACK_ID.matches(id) || title.isBlank()) continue
-        list.add(MusicTrack(id, title, t.optString("artist").take(120)))
-    }
-    return MusicResults(o.optString("q").take(64), list, o.optBoolean("error"))
 }
 
 /** The TV's app catalog (same ids as AppCatalog on the TV). */

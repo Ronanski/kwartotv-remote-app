@@ -442,17 +442,8 @@ Check(RemoteServer.PortsToTry(18765).SequenceEqual(new[] { 18765, 8765, 8766, 87
     Check(defaults.NetflixInApp, "defaults: Netflix opens in the app");
 }
 
-// ---- YouTube Music from the phone
+// ---- the lock screen from the phone
 {
-    Check(Music.IsTrackId("dQw4w9WgXcQ") && !Music.IsTrackId("short") && !Music.IsTrackId("dQw4w9WgXc!") && Music.WatchUrl("dQw4w9WgXcQ") == "https://music.youtube.com/watch?v=dQw4w9WgXcQ", "music: song ids and the play link");
-    var mnow = Music.ParseNow("{\"type\":\"now\",\"title\":\"Song\\u0007\",\"artist\":\"Band\",\"art\":\"javascript:x\",\"playing\":true}");
-    Check(mnow is { On: true, Playing: true, Title: "Song", Artist: "Band", Art: null }, "music: now playing from the page (control characters and non-https art dropped)");
-    Check(Music.ParseNow("{\"type\":\"results\"}") is null && Music.ParseNow("garbage") is null, "music: other messages are not now playing");
-    var res = Music.ParseResults("{\"type\":\"results\",\"q\":\"band\",\"items\":[{\"id\":\"abcdefghijk\",\"t\":\"One\",\"a\":\"Band\"},{\"id\":\"abcdefghijk\",\"t\":\"Dup\"},{\"id\":\"bad\",\"t\":\"X\"},{\"id\":\"abcdefghijl\",\"t\":\"\"}]}");
-    Check(res is { Query: "band", Error: false } r0 && r0.Tracks.Count == 1 && r0.Tracks[0] == new MusicTrack("abcdefghijk", "One", "Band"), "music: search results keep valid, unique songs only");
-    var msg = Music.ResultsMessage("band", res!.Value.Tracks);
-    Check(msg.Contains("\"type\":\"music.results\"") && msg.Contains("\"id\":\"abcdefghijk\"") && Music.StateMessage(MusicState.Off).Contains("\"on\":false"), "music: messages for the phones");
-
     var mh2 = new FakeHost(); var mr2 = new CommandRouter(new ChannelLineup(), mh2) { IsLocked = () => true };
     var nh = new FakeHost(); var nr = new CommandRouter(new ChannelLineup(), nh);
     Check(nr.Handle(new(null, "netflix.search", "stranger things")).Ok && nh.Last == "netflix.search:stranger things" && nr.Handle(new(null, "netflix.skip", null)).Ok && nr.Handle(new(null, "netflix.next", null)).Ok && !nr.Handle(new(null, "netflix.search", " ")).Ok, "netflix: skip, next and search from the phone");
@@ -501,47 +492,13 @@ Check(RemoteServer.PortsToTry(18765).SequenceEqual(new[] { 18765, 8765, 8766, 87
             && !nr.Handle(new(null, "lock.photo", "-1")).Ok && nr.Handle(new(null, "lock.get", null)).Ok && nr.Handle(new(null, "lock.folders", null)).Ok, "lock: the phone's Lock commands");
         Check(nr.Handle(new(null, "app.search", "youtube|lofi hip hop")).Ok && nh.Last == "app.search:youtube|lofi hip hop" && nr.Handle(new(null, "app.search", "channels|gma")).Ok
             && !nr.Handle(new(null, "app.search", "spotify|x")).Ok && !nr.Handle(new(null, "app.search", "netflix| ")).Ok && !nr.Handle(new(null, "app.search", "netflix")).Ok,
-            "voice search: said on the phone for Netflix, YouTube, Bilibili, music or channels");
-        Check(AppSearch.TryParse("music|Ben&Ben Maybe the Night", out var sa, out var sq) && sa == "music" && sq == "Ben&Ben Maybe the Night", "voice search: the words keep | and & safe");
+            "voice search: said on the phone for Netflix, YouTube or channels");
+        Check(AppSearch.TryParse("youtube|Ben&Ben Maybe the Night", out var sa, out var sq) && sa == "youtube" && sq == "Ben&Ben Maybe the Night", "voice search: the words keep | and & safe");
+        Check(!AppSearch.TryParse("music|x", out _, out _) && !AppSearch.TryParse("bilibili|x", out _, out _) && AppSearch.IsQuery("ok") && !AppSearch.IsQuery(new string('a', 65)), "voice search: only Netflix, YouTube and channels");
     }
+    Check(!mr2.Handle(new(null, "nav.ok", null)).Ok && !mr2.Handle(new(null, "music.play", "abcdefghijk")).Ok && !mr2.Handle(new(null, "app.bilibili", null)).Ok, "locked: keys refused; music and Bilibili are gone");
     Check(mr2.Handle(new(null, "power.timer", "30")).Ok && mh2.Last == "power.timer:30" && !mr2.Handle(new(null, "power.timer", "999")).Ok && !mr2.Handle(new(null, "power.timer", "x")).Ok, "sleep timer works while locked, bad values refused");
     Check(new AppSettings().ScreensaverMinutes == 10 && AppSettings.DescribeScreensaver(0) == "Off" && AppSettings.ScreensaverChoices.Contains(0), "screensaver after 10 idle minutes by default, can be turned off");
-    Check(mr2.Handle(new(null, "music.search", "Ben&Ben")).Ok && mh2.Last == "music.search:Ben&Ben", "music: search works while the TV is locked");
-    Check(mr2.Handle(new(null, "music.play", "abcdefghijk")).Ok && mr2.Handle(new(null, "music.playpause", null)).Ok && mr2.Handle(new(null, "music.next", null)).Ok, "music: play, pause and next work while locked");
-    Check(!mr2.Handle(new(null, "music.play", "../../etc")).Ok && !mr2.Handle(new(null, "music.search", "  ")).Ok && !mr2.Handle(new(null, "nav.ok", null)).Ok, "music: bad song ids and empty searches refused; other keys still locked");
-}
-
-// ---- Bilibili as a TV screen (samples from bilibili.tv's own API)
-{
-    const string anime = "{\"code\":0,\"data\":{\"modules\":[{\"header\":{\"title\":\"For you\"},\"cards\":[{\"title\":\"Rakshasa Street S3\",\"cover\":\"https://pic.bstarstatic.com/ogv/a.jpg\",\"season_id\":2085022},{\"title\":\"Free one\",\"cover\":\"http://x/b.jpg\",\"season_id\":2105814,\"corner_mark\":{\"text\":\"Free\"}},{\"title\":\"\",\"season_id\":1}]},{\"header\":{\"title\":\"Empty\"},\"cards\":[]}]}}";
-    var rows = Bilibili.ParseModules(anime);
-    Check(rows.Count == 1 && rows[0].Title == "For you" && rows[0].Items.Count == 2, "bilibili: anime page rows (empty rows and untitled cards left out)");
-    Check(rows[0].Items[0] == new BiliItem(true, "2085022", "Rakshasa Street S3", "https://pic.bstarstatic.com/ogv/a.jpg", null) && rows[0].Items[1].Cover is null && rows[0].Items[1].Badge == "Free", "bilibili: season card with cover (https only) and badge");
-    Check(rows[0].Items[0].PlayUrl == "https://www.bilibili.tv/en/play/2085022", "bilibili: a show plays from its play page");
-    const string rec = "{\"code\":0,\"data\":{\"cards\":[{\"type\":\"ugc\",\"aid\":\"4801348909013504\",\"title\":\"Video\",\"cover\":\"https://pic.bstarstatic.com/ugc/x.jpg\"},{\"type\":\"ogv\",\"title\":\"The Daily Life of the Immortal King \",\"season_id\":\"34695\"},{\"title\":\"bad\",\"aid\":\"12a\"}]}}";
-    var cards = Bilibili.ParseCards(rec);
-    Check(cards.Count == 2 && !cards[0].IsSeason && cards[0].PlayUrl == "https://www.bilibili.tv/en/video/4801348909013504" && cards[1].Title == "The Daily Life of the Immortal King", "bilibili: recommended videos and shows; bad ids dropped");
-    Check(Bilibili.ParseCards("{\"code\":-404}").Count == 0 && Bilibili.ParseModules("garbage").Count == 0, "bilibili: errors give empty lists");
-    var found = Bilibili.ParseSearch("{\"code\":0,\"data\":{\"modules\":[{\"items\":[{\"aid\":\"1\",\"title\":\"clip\"}]},{\"items\":[{\"season_id\":\"99\",\"title\":\"One Piece\"}]}]}}");
-    Check(found.Count == 2 && found[0].IsSeason && found[0].Title == "One Piece", "bilibili: search lists shows first");
-    Check(Bilibili.SearchUrl("one piece").Contains("keyword=one%20piece") && Bilibili.AnimePageUrl(1).Contains("page_type=4&pn=1"), "bilibili: list links");
-}
-
-// ---- YouTube Music search and up next (shapes from YouTube Music's own answers)
-{
-    const string search = "{\"contents\":{\"x\":[{\"musicResponsiveListItemRenderer\":{\"overlay\":{\"musicItemThumbnailOverlayRenderer\":{\"content\":{\"musicPlayButtonRenderer\":{\"playNavigationEndpoint\":{\"watchEndpoint\":{\"videoId\":\"hJhVURhdLEg\"}}}}}},\"flexColumns\":[{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"Maybe The Night\"}]}}},{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"Ben&Ben\"},{\"text\":\" • \"},{\"text\":\"Limasawa Street\"}]}}}]}},{\"musicResponsiveListItemRenderer\":{\"playlistItemData\":{\"videoId\":\"bgCansrDpVo\"},\"flexColumns\":[{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"Make It With You\"}]}}}]}},{\"musicResponsiveListItemRenderer\":{\"playlistItemData\":{\"videoId\":\"bad\"}}}]}}";
-    var st = YouTubeMusicApi.ParseSearch(search);
-    Check(st.Count == 2 && st[0] == new MusicTrack("hJhVURhdLEg", "Maybe The Night", "Ben&Ben") && st[1].Id == "bgCansrDpVo" && st[1].Artist == "", "yt music: search songs (id from the play button or the row; artist before the bullet)");
-    const string next = "{\"a\":[{\"playlistPanelVideoRenderer\":{\"videoId\":\"hJhVURhdLEg\",\"title\":{\"runs\":[{\"text\":\"Maybe The Night\"}]},\"shortBylineText\":{\"runs\":[{\"text\":\"Ben&Ben\"}]}}},{\"playlistPanelVideoRenderer\":{\"videoId\":\"bgCansrDpVo\",\"title\":{\"runs\":[{\"text\":\"Make It With You\"}]},\"longBylineText\":{\"runs\":[{\"text\":\"Ben&Ben\"},{\"text\":\" • \"},{\"text\":\"2019\"}]}}},{\"playlistPanelVideoRenderer\":{\"videoId\":\"hJhVURhdLEg\",\"title\":{\"runs\":[{\"text\":\"dup\"}]}}}]}";
-    var nq = YouTubeMusicApi.ParseNext(next);
-    Check(nq.Count == 2 && nq[1] == new MusicTrack("bgCansrDpVo", "Make It With You", "Ben&Ben"), "yt music: up next queue in order, unique");
-    Check(YouTubeMusicApi.ParseNext("x").Count == 0 && YouTubeMusicApi.ParseSearch("{}").Count == 0, "yt music: bad answers give nothing");
-    Check(YouTubeMusicApi.NextBody("hJhVURhdLEg").Contains("\"playlistId\":\"RDAMVMhJhVURhdLEg\"") && YouTubeMusicApi.SearchBody("a\"b").Contains("\"query\":\"a\\u0022b\""), "yt music: request bodies");
-    const string home = "{\"x\":[{\"musicCarouselShelfRenderer\":{\"header\":{\"musicCarouselShelfBasicHeaderRenderer\":{\"title\":{\"runs\":[{\"text\":\"Quick picks\"}]}}},\"contents\":[{\"musicResponsiveListItemRenderer\":{\"playlistItemData\":{\"videoId\":\"hJhVURhdLEg\"},\"thumbnail\":{\"musicThumbnailRenderer\":{\"thumbnail\":{\"thumbnails\":[{\"url\":\"https://a/60\"},{\"url\":\"https://a/120\"}]}}},\"flexColumns\":[{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"Maybe The Night\"}]}}},{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"Ben&Ben\"}]}}}]}}]}},{\"musicCarouselShelfRenderer\":{\"header\":{\"musicCarouselShelfBasicHeaderRenderer\":{\"title\":{\"runs\":[{\"text\":\"Videos\"}]}}},\"contents\":[{\"musicTwoRowItemRenderer\":{\"title\":{\"runs\":[{\"text\":\"Pagtingin\"}]},\"subtitle\":{\"runs\":[{\"text\":\"Ben&Ben\"},{\"text\":\" • \"},{\"text\":\"5M views\"}]},\"navigationEndpoint\":{\"watchEndpoint\":{\"videoId\":\"bgCansrDpVo\"}},\"thumbnailRenderer\":{\"musicThumbnailRenderer\":{\"thumbnail\":{\"thumbnails\":[{\"url\":\"https://b/1\"}]}}}}},{\"musicTwoRowItemRenderer\":{\"title\":{\"runs\":[{\"text\":\"An album\"}]},\"navigationEndpoint\":{\"browseEndpoint\":{\"browseId\":\"MPRE\"}}}}]}},{\"musicCarouselShelfRenderer\":{\"contents\":[{\"musicTwoRowItemRenderer\":{\"title\":{\"runs\":[{\"text\":\"Only albums\"}]}}}]}}]}";
-    var hr = YouTubeMusicApi.ParseHome(home);
-    Check(hr.Count == 2 && hr[0].Title == "Quick picks" && hr[0].Tracks[0] == new MusicTrack("hJhVURhdLEg", "Maybe The Night", "Ben&Ben", "https://a/120"), "yt music: home rows with album art (biggest picture)");
-    Check(hr[1].Tracks.Count == 1 && hr[1].Tracks[0] == new MusicTrack("bgCansrDpVo", "Pagtingin", "Ben&Ben", "https://b/1"), "yt music: video cards play; albums without a song are left out");
-    Check(YouTubeMusicApi.TvWatchUrl("hJhVURhdLEg") == "https://www.youtube.com/tv#/watch?v=hJhVURhdLEg", "yt music: songs play in the TV's YouTube app");
 }
 
 // ---- app catalog
@@ -1070,14 +1027,14 @@ Check(DohResolver.ParseAnswer("{}").Count == 0 && DohResolver.ParseAnswer("junk"
     Check(!tRouter.Handle(new("3", "text.set", "x")).Ok && !tRouter.Handle(new("4", "text.set", "1:a\nb")).Ok && !tRouter.Handle(new("5", "text.set", "1:" + new string('a', TextRequest.MaxLength + 1))).Ok, "text.set: bad or too long text refused");
 }
 
-// ---- sign in on the phone, use it on the TV (Netflix, Bilibili)
+// ---- sign in on the phone, use it on the TV (Netflix)
 {
     var ck = PhoneSignIn.ParseCookies(" NetflixId=v%3D2; SecureNetflixId=abc ; bad; =x; a b=c; nfvdid=z ");
     Check(ck.Select(c => c.Name).SequenceEqual(new[] { "NetflixId", "SecureNetflixId", "nfvdid" }) && ck[0].Value == "v%3D2", "phone sign-in: cookies parsed, bad parts skipped");
     var (nfSvc, nfCookies) = PhoneSignIn.ParseArg("netflix|NetflixId=1; SecureNetflixId=2");
     Check(nfSvc?.Id == "netflix" && nfCookies.Count == 2, "phone sign-in: netflix argument");
     Check(PhoneSignIn.ParseArg("netflix|other=1").Service is null && PhoneSignIn.ParseArg("evil|NetflixId=1").Service is null && PhoneSignIn.ParseArg("nopipe").Service is null, "phone sign-in: needs a known service and its session cookie");
-    Check(PhoneSignIn.ParseArg("bilibili|SESSDATA=x; bili_jct=y").Service?.Domain == "bilibili.tv", "phone sign-in: bilibili");
+    Check(PhoneSignIn.ParseArg("bilibili|SESSDATA=x; bili_jct=y").Service is null, "phone sign-in: Netflix only");
     var sm = JsonDocument.Parse(PhoneSignIn.Message(PhoneSignIn.Find("netflix")!, false)).RootElement;
     Check(sm.GetProperty("type").GetString() == "signin" && sm.GetProperty("page").GetString()!.StartsWith("https://www.netflix.com/") && !sm.GetProperty("done").GetBoolean(), "phone sign-in: request message");
     var sr = new CommandRouter(new ChannelLineup(), new FakeHost());

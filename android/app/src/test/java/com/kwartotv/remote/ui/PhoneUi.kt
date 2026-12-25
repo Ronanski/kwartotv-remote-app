@@ -83,7 +83,6 @@ class PhoneUi(private val rule: AndroidComposeTestRule<ActivityScenarioRule<Comp
     companion object {
         fun fg(app: String) = """{"type":"fg","app":"$app"}"""
         fun channel(n: Int, name: String) = """{"type":"state","number":$n,"channel":{"name":"$name"}}"""
-        const val SONG = """{"type":"music","on":true,"playing":true,"title":"Maybe the Night","artist":"Ben&Ben","art":null}"""
         const val NETFLIX = """{"type":"netflix.now","title":"Stranger Things","episode":"S4:E1 · The Hellfire Club","pos":754,"dur":4560,"paused":false,"rate":1,"still":false}"""
         val LINEUP = """{"type":"lineup","total":6,"channels":[""" + listOf("GMA 7|News", "Kapamilya|News", "TV5|News", "Cartoon Network|Kids", "HBO|Movies", "NBA TV|Sports")
             .mapIndexed { i, s -> val (n, g) = s.split('|'); """{"number":${i + 1},"name":"$n","group":"$g","favorite":${i == 0},"now":${if (i < 3) "\"Evening news  ·  6:00–7:00 PM\"" else "null"},"id":"c$i"}""" }

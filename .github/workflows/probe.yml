@@ -17,7 +17,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node tools/probe/epg.js
-      - run: node tools/probe/ytmusic-api.js
       - run: node tools/probe/ph-youtube-live.js
 
   ph-official:
@@ -26,17 +25,3 @@ jobs:
       - uses: actions/checkout@v4
       - run: npm i playwright@1.47.2 && npx playwright install --with-deps chromium
       - run: node tools/probe/ph-official-hls.js
-
-  bilibili:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: npm i playwright@1.47.2 && npx playwright install --with-deps chromium
-      - run: node tools/probe/bilibili.js
-      - run: node tools/probe/bilibili-fetch.js
-      - run: node tools/probe/bilibili-api.js
-      # The TV navigation script on bilibili.tv: where the highlight goes for each remote key.
-      - run: node tools/probe/bilibili-tv.js probe-out
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: bilibili-tv-probe, path: probe-out, if-no-files-found: ignore }

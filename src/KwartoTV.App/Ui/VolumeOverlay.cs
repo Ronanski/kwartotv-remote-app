@@ -14,7 +14,7 @@ namespace KwartoTV.App.Ui;
 /// </summary>
 public sealed class VolumeOverlay : Window
 {
-    private readonly Border _fill = new() { Background = new SolidColorBrush(Color.FromRgb(0xFF, 0x7A, 0x45)), CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Bottom, Height = 0 };
+    private readonly Border _fill = new() { Background = new SolidColorBrush(Color.FromRgb(0x3D, 0x7B, 0xFF)), CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Bottom, Height = 0 };
     private readonly TextBlock _icon = new() { FontSize = 38, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Brushes.White };
     private readonly TextBlock _value = new() { FontSize = 30, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Brushes.White };
     private readonly DispatcherTimer _hide = new() { Interval = TimeSpan.FromMilliseconds(1800) };

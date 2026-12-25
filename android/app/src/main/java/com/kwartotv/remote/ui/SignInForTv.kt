@@ -38,7 +38,7 @@ import com.kwartotv.remote.hasSessionCookie
 import com.kwartotv.remote.isSignedIn
 
 /**
- * Signing in to Netflix or Bilibili for the TV, on the phone: the service's own sign-in page opens here (where typing,
+ * Signing in to Netflix for the TV, on the phone: the service's own sign-in page opens here (where typing,
  * the password manager and e-mail codes are easy). As soon as the phone is signed in, the sign-in goes to the TV, which
  * opens the service signed in, ready for the arrows, OK and Back.
  *

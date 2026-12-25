@@ -39,7 +39,11 @@ Every push to `main` that passes the tests becomes a release `vMAJOR.MINOR.PATCH
 
 **Channels → Find channels**: the TV checks every channel of every playlist from its own internet connection (thousands are fine, up to 32 at a time, with progress on the phone). Only the channels that work are listed, by category. Tap one to put it on the TV (or take it off), tap ☆ to make it a favorite, or add a whole category at once. Favorites show under ★ Favorites on the phone and on the TV.
 
-Pairing by PIN or QR · D-pad and touchpad · media and volume · channel pad · live keyboard · power (screen on/off, sleep, restart, shutdown) · several TVs.
+One screen, no scrolling: the apps, what plays now, the pad (**D-pad**, **Swipe** or **Mouse**), then Back · Home · Play · **Type** · Voice and the volume where the thumb rests.
+
+**Type** opens the phone's own keyboard (with its password manager) and puts the text where it belongs on the TV: the box that is open, YouTube or Netflix search, the Live TV channel search, or the website's text field. On YouTube's search screen the phone's keyboard opens by itself. The TV's on-screen keyboard is still there as a second choice.
+
+Pairing by PIN or QR · channel pad · power (screen on/off, sleep, restart, shutdown) · several TVs.
 
 ## Repository layout
 ```

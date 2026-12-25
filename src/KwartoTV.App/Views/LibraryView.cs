@@ -32,7 +32,7 @@ public sealed class LibraryView : PageBase
 
     private void Build()
     {
-        Body.Children.Add(new TextBlock { Text = "Library", FontSize = 40, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 8, 0, 0) });
+        Body.Children.Add(new TextBlock { Text = "Library", FontFamily = UiKit.DisplayFont, FontSize = 36, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
         var folders = Shell.Tv.Settings.LibraryFolders;
         if (folders.Count == 0)
         {

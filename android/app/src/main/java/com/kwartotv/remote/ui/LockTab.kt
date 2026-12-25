@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -67,7 +66,6 @@ internal fun LockTab(vm: AppViewModel, send: (String, String?) -> Unit) {
     val conn by client.conn.collectAsState()
     val reported by client.lock.collectAsState()
     val tvApp by client.tvApp.collectAsState()
-    val music by client.music.collectAsState()
     val photo by client.lockPhoto.collectAsState()
     val s = reported ?: DEFAULT_LOCK
     val locked = s.locked || tvApp == "locked"
@@ -88,7 +86,7 @@ internal fun LockTab(vm: AppViewModel, send: (String, String?) -> Unit) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(Live))
                 Text("  Live preview: what the TV shows", style = T.mini.copy(fontWeight = FontWeight.SemiBold), color = Muted)
             }
-            Preview(s, photo?.jpeg, music.on && music.title.isNotBlank(), music.title, music.artist)
+            Preview(s, photo?.jpeg)
             if (s.bg == "photos" && (photo?.count ?: 0) > 0) Text("Photo ${(photo!!.index % photo!!.count) + 1} of ${photo!!.count}", style = T.mini, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         }
         Spacer(Modifier.height(16.dp))
@@ -96,7 +94,7 @@ internal fun LockTab(vm: AppViewModel, send: (String, String?) -> Unit) {
             Cta("Lock TV", "Lock the TV and show the clock", Modifier.weight(1f), kind = CtaKind.Lock, icon = Icons.Rounded.Lock, height = KEY) { send(Cmd.SCREEN_OFF, null) }
             Cta("Unlock", "Unlock the TV", Modifier.weight(1f), kind = if (locked) CtaKind.White else CtaKind.Line, icon = Icons.Rounded.LockOpen, height = KEY) { send(Cmd.SCREEN_ON, null) }
         }
-        Text("Locked, the TV shows this screen. Music and volume still work.", style = T.cap, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        Text("Locked, the TV shows this screen. Volume and power still work.", style = T.cap, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
 
         Group("Background") {
             Choices(listOf("photos" to "Photos", "black" to "Black", "midnight" to "Midnight"), s.bg) { set("bg", it) }
@@ -131,7 +129,6 @@ internal fun LockTab(vm: AppViewModel, send: (String, String?) -> Unit) {
         Group("Show on the screen") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("Date", if (s.date) "Hide the date" else "Show the date", Modifier.weight(1f), on = s.date) { set("date", if (s.date) "0" else "1") }
-                Pill("Song", if (s.song) "Hide the song" else "Show the song", Modifier.weight(1f), on = s.song) { set("song", if (s.song) "0" else "1") }
                 Pill("Bible verse", if (s.verse) "Hide the Bible verse" else "Show the Bible verse", Modifier.weight(1f), on = s.verse) { set("verse", if (s.verse) "0" else "1") }
             }
         }
@@ -167,9 +164,9 @@ private fun Choices(options: List<Pair<String, String>>, current: String, prefix
     }
 }
 
-/** The lock screen as the TV draws it, small: the background (photo, black or midnight), the clock in its style and color, the date, the song, the verse. */
+/** The lock screen as the TV draws it, small: the background (photo, black or midnight), the clock in its style and color, the date, the verse. */
 @Composable
-private fun Preview(s: LockState, jpeg: ByteArray?, songOn: Boolean, song: String, artist: String) {
+private fun Preview(s: LockState, jpeg: ByteArray?) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); now = LocalDateTime.now() } }
     val bitmap = remember(jpeg) { jpeg?.let { try { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } catch (_: Exception) { null } } }
@@ -200,13 +197,6 @@ private fun Preview(s: LockState, jpeg: ByteArray?, songOn: Boolean, song: Strin
             }
             if (s.date) Text(now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")), color = color.copy(alpha = 0.8f), style = T.mini)
             if (s.verse && !corner) Text("“The Lord is my shepherd; I shall not want.”", color = Color.White.copy(alpha = 0.85f), style = T.mini.copy(fontStyle = FontStyle.Italic), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-            if (s.song && songOn) Row(
-                Modifier.padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.MusicNote, null, tint = color, modifier = Modifier.size(12.dp))
-                Text(" " + listOf(song, artist).filter { it.isNotBlank() }.joinToString(" · "), color = color, style = T.mini)
-            }
         }
         val dim = when (s.dim) { 70 -> 0.3f; 40 -> 0.6f; else -> 0f }
         if (dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))

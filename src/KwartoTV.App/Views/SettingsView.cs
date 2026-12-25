@@ -20,7 +20,9 @@ public sealed class SettingsView : PageBase
 
     private void Build()
     {
-        Body.Children.Add(new TextBlock { Text = "Settings", FontSize = 40, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 8, 0, 0) });
+        // One readable column: long settings lines do not run across a wide TV.
+        Body.MaxWidth = 1280; Body.HorizontalAlignment = HorizontalAlignment.Left;
+        Body.Children.Add(new TextBlock { Text = "Settings", FontFamily = UiKit.DisplayFont, FontSize = 36, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
         var st = Tv.Settings;
 
         // ---- channels
@@ -39,9 +41,9 @@ public sealed class SettingsView : PageBase
             if (!pl.IsStream) actions.Add(("Choose channels", () => { if (Tv.Library.ContainsKey(pl.Id)) Shell.ShowChannelPicker(pl.Id); else Shell.ShowToast(err is null ? "This playlist is not downloaded yet. Use Reload channels." : "This playlist did not download. Use Reload channels."); }, false));
             if (_more && !pl.IsStream) actions.Add((pl.ShowAsSpace ? "Own space: On" : "Own space: Off", () => { st.SetSpace(pl.Id, !pl.ShowAsSpace); Tv.SaveSettings(); Refresh(); }, false));
             actions.Add(("Remove", () => Dialogs.Confirm(Shell, $"Remove {pl.Name} and its channels?", "Remove", () => { Tv.RemovePlaylist(pl.Id); Refresh(); }), true));
-            Body.Children.Add(ItemRow(pl.Name, err is null ? $"{info}  ·  {pl.Source}" : "⚠ " + err, actions.ToArray()));
+            Body.Children.Add(ItemRow(pl.Name, err is null ? $"{info}  ·  {pl.Source}" : err, actions.ToArray()));
         }
-        foreach (var err in Tv.PlaylistErrors) Body.Children.Add(new TextBlock { Text = "⚠ " + err, FontSize = 17, Foreground = UiKit.B("Danger"), Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap });
+        foreach (var err in Tv.PlaylistErrors) Body.Children.Add(new TextBlock { Text = err, FontSize = 17, Foreground = UiKit.B("Danger"), Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap });
         Body.Children.Add(Buttons(
             UiKit.ActionButton("Add channels…", Shell.AddChannelsMenu),
             UiKit.ActionButton(Tv.Scan.Running ? $"Checking… {Tv.Scan.Done:N0} of {Tv.Scan.Total:N0}" : "Scan all channels", () => { if (Tv.Scan.Running) Tv.StopScan(); else Tv.StartScan(full: false); Refresh(); }),
@@ -139,8 +141,7 @@ public sealed class SettingsView : PageBase
                 {
                     st.YouTubeRenderMode = (st.YouTubeRenderMode + 1) % AppSettings.YouTubeRenderModes.Length;
                     Tv.SaveSettings(); Refresh();
-                    // YouTube and the music share one browser: it starts again with the new picture setting.
-                    Tv.MusicPlayer.Stop(); KwartoTV.App.Services.WebAppWindow.YouTubeRenderMode = st.YouTubeRenderMode;
+                    KwartoTV.App.Services.WebAppWindow.YouTubeRenderMode = st.YouTubeRenderMode;
                     Shell.ShowToast("Applies the next time YouTube opens. Black boxes behind text or icons? Use Text fix, or Safe.");
                 }),
                 UiKit.ActionButton(st.YouTubeNoAv1 ? "YouTube video: VP9 (up to 1080p60)" : "YouTube video: Auto (may use AV1)", () =>
@@ -176,17 +177,17 @@ public sealed class SettingsView : PageBase
         g.ColumnDefinitions.Add(new ColumnDefinition { MinWidth = 260 });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = title, FontSize = 22, FontWeight = FontWeights.SemiBold });
+        text.Children.Add(new TextBlock { Text = title, FontSize = 19, FontWeight = FontWeights.SemiBold });
         // One line each, cut with "…" (a long link wrapped into many lines next to the buttons).
         if (sub is not null)
             foreach (var part in SplitSource(sub))
-                text.Children.Add(new TextBlock { Text = part, FontSize = 16, Foreground = UiKit.B("Dim"), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis });
+                text.Children.Add(new TextBlock { Text = part, FontSize = 15, Foreground = UiKit.B("Dim"), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis });
         g.Children.Add(text);
-        var btns = new StackPanel { Orientation = Orientation.Horizontal };
+        var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 12, 0, 0) };
         foreach (var (label, act, danger) in actions) btns.Children.Add(UiKit.ActionButton(label, act, danger));
         Grid.SetColumn(btns, 1);
         g.Children.Add(btns);
-        return new Border { Background = UiKit.B("Surface"), BorderBrush = UiKit.B("Hairline"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(24, 14, 14, 2), Margin = new Thickness(0, 10, 0, 0), Child = g };
+        return new Border { Background = UiKit.B("Surface"), BorderBrush = UiKit.B("Hairline"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(24, 14, 12, 2), Margin = new Thickness(0, 0, 0, 10), Child = g };
     }
 
     /// <summary>"info  ·  info  ·  https://… or C:\…": the link or file on a line of its own.</summary>

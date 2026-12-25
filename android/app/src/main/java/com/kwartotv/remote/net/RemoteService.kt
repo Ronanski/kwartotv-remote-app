@@ -10,8 +10,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaSession
@@ -27,9 +25,6 @@ import com.kwartotv.remote.ShowMode
 import com.kwartotv.remote.Store
 import com.kwartotv.remote.nowShowing
 import com.kwartotv.remote.splitButton
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,7 +64,6 @@ class RemoteService : Service() {
         }
     }
 
-    private val artHttp by lazy { OkHttpClient() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val client get() = RemoteHub.client
 
@@ -77,7 +71,6 @@ class RemoteService : Service() {
 
     private var session: MediaSession? = null
     private var shown: NowShowing? = null
-    private var art: Pair<String, Bitmap?>? = null   // the song's picture (address → picture), loaded once per song
 
     override fun onCreate() {
         super.onCreate()
@@ -129,23 +122,22 @@ class RemoteService : Service() {
             }
         }
         scope.launch {
-            combine(client.conn, client.now, client.music, client.tvApp, client.netflixNow) { c, n, m, app, nf -> showing(c, n, m, app, nf) }.collect { s ->
+            combine(client.conn, client.now, client.tvApp, client.netflixNow) { c, n, app, nf -> showing(c, n, app, nf) }.collect { s ->
                 shown = s
                 update(s)
                 try { nm.notify(ID, build(s)) } catch (_: SecurityException) { }
-                loadArt(s, nm)
             }
         }
     }
 
-    private fun showing(c: Conn, n: Now, m: com.kwartotv.remote.MusicState, app: String, nf: com.kwartotv.remote.NetflixPlaying? = null): NowShowing {
+    private fun showing(c: Conn, n: Now, app: String, nf: com.kwartotv.remote.NetflixPlaying? = null): NowShowing {
         val status = when (c) {
             Conn.Connected -> if (n.number > 0) "Connected · ${n.number}  ${n.name.orEmpty()}" else "Connected to the TV"
             Conn.Connecting, Conn.Retrying -> "Reconnecting to the TV…"
             is Conn.Rejected -> c.reason
             Conn.Idle -> "Not connected. Tap to open the remote."
         }
-        return nowShowing(c == Conn.Connected, status, n.number, n.name, m, app, nf)
+        return nowShowing(c == Conn.Connected, status, n.number, n.name, app, nf)
     }
 
     /** One of the three main buttons of what is shown (0 left, 1 play/pause, 2 right). */
@@ -163,12 +155,11 @@ class RemoteService : Service() {
         val md = MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, s.title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, s.text)
-        art?.let { (url, bmp) -> if (bmp != null && s.mode == ShowMode.Music && url == client.music.value.art) md.putBitmap(MediaMetadata.METADATA_KEY_ART, bmp) }
         ms.setMetadata(md.build())
         var actions = PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE
         val state = PlaybackState.Builder()
         when (s.mode) {
-            ShowMode.Music, ShowMode.Live -> actions = actions or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SKIP_TO_NEXT
+            ShowMode.Live -> actions = actions or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SKIP_TO_NEXT
             ShowMode.Video -> s.buttons.take(3).filterIndexed { i, _ -> i != 1 }.forEach { state.addCustomAction(it.cmd, it.label, iconFor(it.cmd)) }
             ShowMode.Plain -> {}
         }
@@ -184,29 +175,9 @@ class RemoteService : Service() {
         cmd == Cmd.VOL_DOWN -> R.drawable.ic_n_vol_down
         cmd.startsWith(Cmd.SEEK + ":-") -> R.drawable.ic_n_rewind
         cmd.startsWith(Cmd.SEEK) -> R.drawable.ic_n_forward
-        cmd == Cmd.MUSIC_PREV || cmd == Cmd.CH_PREV -> R.drawable.ic_n_prev
-        cmd == Cmd.MUSIC_NEXT || cmd == Cmd.CH_NEXT -> R.drawable.ic_n_next
+        cmd == Cmd.CH_PREV -> R.drawable.ic_n_prev
+        cmd == Cmd.CH_NEXT -> R.drawable.ic_n_next
         else -> if (shown?.playing == false) R.drawable.ic_n_play else R.drawable.ic_n_pause
-    }
-
-    /** The song's picture for the lock screen (fetched once per song, off the main thread). */
-    private fun loadArt(s: NowShowing, nm: NotificationManager) {
-        val url = client.music.value.art
-        if (s.mode != ShowMode.Music || url.isNullOrBlank() || !url.startsWith("https://") || art?.first == url) return
-        art = url to null
-        scope.launch {
-            val bmp = withContext(Dispatchers.IO) {
-                try {
-                    artHttp.newCall(Request.Builder().url(url).build()).execute().use { r ->
-                        val bytes = r.body?.bytes()
-                        if (!r.isSuccessful || bytes == null || bytes.size > 2_000_000) null else BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                    }
-                } catch (_: Exception) { null }
-            }
-            if (art?.first != url || bmp == null) return@launch
-            art = url to bmp
-            shown?.let { cur -> update(cur); try { nm.notify(ID, build(cur)) } catch (_: SecurityException) { } }
-        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -222,7 +193,7 @@ class RemoteService : Service() {
             ACTION_CMD -> intent.getStringExtra(EXTRA_CMD)?.let { sendCmd(it) }
         }
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
-        val s = shown ?: showing(client.conn.value, client.now.value, client.music.value, client.tvApp.value, client.netflixNow.value)
+        val s = shown ?: showing(client.conn.value, client.now.value, client.tvApp.value, client.netflixNow.value)
         try { ServiceCompat.startForeground(this, ID, build(s), type) } catch (_: Exception) { stopSelf() }
         return START_STICKY
     }
@@ -246,7 +217,7 @@ class RemoteService : Service() {
         val stop = PendingIntent.getService(this, 9, Intent(this, RemoteService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         val b = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_remote)
-            .setContentTitle(if (s.mode == ShowMode.Music) "${if (s.playing) "♪" else "❚❚"} ${s.title}" else s.title)
+            .setContentTitle(s.title)
             .setContentText(s.text)
             .setContentIntent(openApp())
             .setOngoing(true)
@@ -260,7 +231,6 @@ class RemoteService : Service() {
         if (s.mode == ShowMode.Plain) {
             b.addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_close), "Disconnect", stop).build())
         } else {
-            art?.second?.let { if (s.mode == ShowMode.Music) b.setLargeIcon(it) }
             b.setStyle(Notification.MediaStyle().setMediaSession(session?.sessionToken).setShowActionsInCompactView(0, 1, 2))
         }
         return b.build()

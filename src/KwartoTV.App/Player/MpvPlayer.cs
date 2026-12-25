@@ -58,7 +58,7 @@ public sealed class MpvPlayer : IDisposable
         p.Opt("osc", "no");
         p.Opt("input-default-bindings", "no");
         p.Opt("input-vo-keyboard", "no");
-        p.Opt("cursor-autohide", "no");
+        p.Opt("cursor-autohide", "always");   // no mouse pointer over the TV picture
         p.Opt("network-timeout", "15");
         p.Opt("cache", "yes");
         p.Opt("demuxer-max-bytes", "64MiB");

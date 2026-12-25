@@ -8,7 +8,7 @@ namespace KwartoTV.App.Views;
 public abstract class PageBase : UserControl
 {
     protected readonly MainWindow Shell;
-    protected readonly ScrollViewer Scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Padding = new Thickness(56, 0, 56, 60) };
+    protected readonly ScrollViewer Scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Padding = new Thickness(UiKit.PageX, 0, UiKit.PageX, 64) };
     protected readonly StackPanel Body = new();
 
     protected PageBase(MainWindow shell)

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** The quick apps on the remote, each with its logo (drawn here, for personal use). */
-enum class QuickApp(val title: String) { LiveTv("Live TV"), YouTube("YouTube"), YtMusic("YT Music"), Netflix("Netflix"), Bilibili("Bilibili") }
+enum class QuickApp(val title: String) { LiveTv("Live TV"), YouTube("YouTube"), Netflix("Netflix"), Library("Library") }
 
 /** A logo tile: the app's logo on its own colour, its name under it. */
 @Composable
@@ -56,14 +57,6 @@ fun AppLogo(app: QuickApp, size: Dp) {
             val p = Path().apply { moveTo(w * 0.41f, h * 0.35f); lineTo(w * 0.66f, h * 0.5f); lineTo(w * 0.41f, h * 0.65f); close() }
             drawPath(p, Color.White)
         }
-        QuickApp.YtMusic -> Canvas(Modifier.size(size)) {
-            // red disc, a white ring and a white play triangle
-            val w = this.size.width; val h = this.size.height
-            drawCircle(Color(0xFFFF0033), w / 2, Offset(w / 2, h / 2))
-            drawCircle(Color.White, w * 0.3f, Offset(w / 2, h / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.05f))
-            val p = Path().apply { moveTo(w * 0.43f, h * 0.36f); lineTo(w * 0.64f, h * 0.5f); lineTo(w * 0.43f, h * 0.64f); close() }
-            drawPath(p, Color.White)
-        }
         QuickApp.Netflix -> Box(Modifier.size(size).clip(shape).background(Color.Black), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(size * 0.62f)) {
                 // the red N: two posts and a ribbon from top left to bottom right
@@ -74,17 +67,8 @@ fun AppLogo(app: QuickApp, size: Dp) {
                 drawPath(ribbon, Color(0xFFE50914))
             }
         }
-        QuickApp.Bilibili -> Box(Modifier.size(size).clip(shape).background(Color(0xFF00A1D6)), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(size * 0.68f)) {
-                // a little TV with two antennae and two eyes
-                val w = this.size.width; val h = this.size.height
-                val stroke = w * 0.09f
-                drawLine(Color.White, Offset(w * 0.32f, h * 0.06f), Offset(w * 0.44f, h * 0.22f), stroke, StrokeCap.Round)
-                drawLine(Color.White, Offset(w * 0.68f, h * 0.06f), Offset(w * 0.56f, h * 0.22f), stroke, StrokeCap.Round)
-                drawRoundRect(Color.White, Offset(w * 0.04f, h * 0.24f), Size(w * 0.92f, h * 0.7f), CornerRadius(w * 0.16f), style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
-                drawLine(Color.White, Offset(w * 0.28f, h * 0.52f), Offset(w * 0.38f, h * 0.58f), stroke, StrokeCap.Round)
-                drawLine(Color.White, Offset(w * 0.72f, h * 0.52f), Offset(w * 0.62f, h * 0.58f), stroke, StrokeCap.Round)
-            }
+        QuickApp.Library -> Box(Modifier.size(size).clip(shape).background(Color(0xFF2B3A55)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.VideoLibrary, null, tint = Color.White, modifier = Modifier.size(size * 0.56f))
         }
     }
 }
