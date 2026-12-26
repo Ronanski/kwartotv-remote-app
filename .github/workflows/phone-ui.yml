@@ -17,7 +17,7 @@ jobs:
       - name: Accept SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - name: Phone UI tests
-        run: ./gradlew --no-daemon testDebugUnitTest --tests 'com.kwartotv.remote.ui.*'
+        run: bash ../tools/gradle-retry.sh testDebugUnitTest --tests 'com.kwartotv.remote.ui.*'
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: phone-shots, path: android/app/build/phone-shots, if-no-files-found: ignore }

@@ -145,13 +145,13 @@ jobs:
       - name: Accept SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - name: Unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
+        run: bash ../tools/gradle-retry.sh testDebugUnitTest
         env: { KWARTO_VERSION_CODE: "${{ needs.version.outputs.build }}", KWARTO_VERSION_NAME: "${{ needs.version.outputs.version }}" }
       - name: Lint
-        run: ./gradlew --no-daemon lintRelease
+        run: bash ../tools/gradle-retry.sh lintRelease
         env: { KWARTO_VERSION_CODE: "${{ needs.version.outputs.build }}", KWARTO_VERSION_NAME: "${{ needs.version.outputs.version }}" }
       - name: Build signed APK
-        run: ./gradlew --no-daemon assembleRelease
+        run: bash ../tools/gradle-retry.sh assembleRelease
         env: { KWARTO_VERSION_CODE: "${{ needs.version.outputs.build }}", KWARTO_VERSION_NAME: "${{ needs.version.outputs.version }}" }
       - name: Name the APK
         run: |
