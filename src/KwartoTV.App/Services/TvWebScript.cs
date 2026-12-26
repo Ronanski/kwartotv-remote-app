@@ -190,7 +190,7 @@ public static class TvWebScript
     cur = el; lastRect = rectOf(el);
     // a text box only takes the keyboard when OK is pressed on it (then the on-screen keyboard opens)
     if (typing(el)) { if (typing(document.activeElement) && document.activeElement !== el) document.activeElement.blur(); }
-    else { try { el.focus({ preventScroll: true }); } catch (x) { } }
+    else { ourFocus = !!(NF && el.tagName === 'A' && rectOf(el).height >= 80); try { el.focus({ preventScroll: true }); } catch (x) { } ourFocus = false; }
     try { window.chrome.webview.postMessage('tvfocus:' + el.tagName + ' ' + ((el.getAttribute('aria-label') || el.textContent || el.getAttribute('href') || '').trim().slice(0, 40))); } catch (x) { }
     var r = rectOf(el);
     if (r.top < 80 || r.bottom > window.innerHeight - 40) { try { el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' }); } catch (x) { el.scrollIntoView(); } }
@@ -444,58 +444,141 @@ public static class TvWebScript
       window.chrome.webview.postMessage('netflix:row ' + what + ' | ' + up.join(' < ') + ' | buttons ' + btn.join(' '));
     } catch (x) { }
   }
-  // Left/Right in such a row. When the next title is out of view the row is moved one way after another (its scroller,
-  // its arrow, bringing the title into view) until the titles really moved. False: nothing to do here.
+  // The box that holds both titles (the strip that slides), and how far this script has moved it (the CSS translate
+  // property, which adds to the page's own transform instead of replacing it).
+  function geoStrip(a, b) { for (var e = a.parentElement; e && e !== document.body; e = e.parentElement) if (e.contains(b)) return e; return null; }
+  function geoOff(strip) { return strip ? parseFloat(strip.style.translate) || 0 : 0; }
+  function geoTo(strip, x) { strip.style.translate = Math.abs(x) < 0.5 ? '' : x + 'px 0px'; }
+  function geoAnim(set, from, to, done) {
+    var t0 = performance.now(), over = false;
+    function end() { if (over) return; over = true; set(to); done(); }
+    if (document.hidden) { end(); return; }
+    (function f() { if (over) return; var k = Math.min(1, (performance.now() - t0) / 150); if (k >= 1) { end(); return; } set(from + (to - from) * (1 - Math.pow(1 - k, 3))); requestAnimationFrame(f); })();
+    setTimeout(end, 260);
+  }
+  // Left/Right in such a row: always the title beside this one in the same row, never one of another row. When it is
+  // out of view the row slides by just that one title: its scroller, or the strip itself; only when the page has not
+  // built the next titles yet is Netflix's own arrow pressed, with the titles held in place while it pages. At the last
+  // title Right stays there; at the first one Left opens the side menu. False: not a row of titles.
   function geoStep(dir) {
     if (geoBusy) return true;
+    if (rectOf(cur).height < 80) return false;
     var row = geoRow(cur); if (!row) return false;
-    var list = geoTitles(row), i = list.indexOf(cur), next = list[i + (dir === 'right' ? 1 : -1)] || null, clip = geoClip(row);
-    if (list.length < 3 || (next && geoShown(next, clip) && !covered(next))) return false;
-    if (!next && pick(dir)) return false;
-    var was = cur, x0 = rectOf(cur).left, seen = list.filter(function (t) { return geoShown(t, clip); }).map(geoKey), sign = dir === 'right' ? 1 : -1;
-    var boxes = []; for (var b = cur.parentElement; b && row.contains(b); b = b.parentElement) if (b.scrollWidth > b.clientWidth + 8) boxes.push(b);
+    var right = dir === 'right', sign = right ? 1 : -1, list = geoTitles(row), i = list.indexOf(cur), next = list[i + sign] || null, clip = geoClip(row);
+    if (list.length < 3) return false;
+    if (next && geoShown(next, clip) && !covered(next)) { focus(next); return true; }
+    var was = cur, x0 = rectOf(cur).left, w = rectOf(cur).width;
+    var seen = list.filter(function (t) { return geoShown(t, clip); }).map(geoKey);
+    // how far the row must go for [el] to be whole in view, with a part of the title after it
+    function need(el, l) {
+      var r = rectOf(el), k = l.indexOf(el), pad = l[k + sign] ? w * 0.3 : (clip.right >= window.innerWidth - 2 || clip.left <= 2 ? 44 : 0);
+      return right ? Math.max(0, r.right + pad - clip.right) : Math.min(0, r.left - pad - clip.left);
+    }
+    function slideStrip(strip, el, l) {
+      var t = geoOff(strip), to = t - need(el, l), r = rectOf(el);
+      // the first title: back to where the page itself puts it
+      if (!right && !l[l.indexOf(el) - 1] && r.left - t >= clip.left - 2 && r.right - t <= clip.right + 2) to = 0;
+      geoAnim(function (x) { geoTo(strip, x); }, t, to, function () { geoBusy = false; });
+    }
     function scrollIt(kind) {
       return function () {
-        var done = false;
-        boxes.forEach(function (b) {
-          if (done || kind.test(getComputedStyle(b).overflowX) === false) return;
-          var p = b.scrollLeft, br = rectOf(b), by = next ? (dir === 'right' ? rectOf(next).left - br.left - rectOf(cur).width * 0.3 : rectOf(next).right - br.right + rectOf(cur).width * 0.3) : sign * b.clientWidth * 0.8;
-          b.scrollTo({ left: p + by, behavior: 'instant' }); done = Math.abs(b.scrollLeft - p) > 4;
-        });
-        return done;
+        for (var b = cur.parentElement; b && row.contains(b); b = b.parentElement) {
+          if (b.scrollWidth <= b.clientWidth + 8 || !kind.test(getComputedStyle(b).overflowX)) continue;
+          b.style.scrollBehavior = 'auto'; b.style.scrollSnapType = 'none';
+          var p = b.scrollLeft, by = next ? need(next, list) : sign * w * 1.1;
+          b.scrollLeft = p + by; var to = b.scrollLeft;
+          if (Math.abs(to - p) <= 4) continue;
+          if (!next) return 'wait';
+          b.scrollLeft = p; focus(next);
+          (function (box) { geoAnim(function (x) { box.scrollLeft = x; }, p, to, function () { geoBusy = false; }); })(b);
+          return 'done';
+        }
+        return '';
       };
     }
-    var ways = [['scroll', scrollIt(/auto|scroll/)], ['arrow', function () { var h = geoArrow(row, dir); if (!h) return false; nfPress(row, h); cur = was; return true; }],
-      ['hidden scroll', scrollIt(/hidden|clip/)], ['into view', function () { if (!next) return false; next.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' }); return true; }]];
-    function moved() { return !was.isConnected || Math.abs(rectOf(was).left - x0) > 8 || (next && next.isConnected && geoShown(next, geoClip(row)) && !covered(next)); }
-    function land(way) {
-      geoBusy = false;
+    function shift() {
+      var strip = next && geoStrip(was, next); if (!strip) return '';
+      var h = geoArrow(row, dir); if (h && strip.contains(h)) return '';
+      focus(next); slideStrip(strip, next, list); return 'done';
+    }
+    var pinned = null, raw0 = x0;
+    function arrow() {
+      if (right && !next && list.length === 10 && /top\s*10/i.test(((row.parentElement || row).textContent || '').slice(0, 400))) return '';
+      var h = geoArrow(row, dir); if (!h) return '';
+      pinned = list.length > 1 ? geoStrip(was, list[i - sign] || list[i + sign] || was) : null;
+      if (pinned && pinned.contains(h)) pinned = null;
+      raw0 = x0 - geoOff(pinned); nfPress(row, h); cur = was;
+      (function hold() {
+        if (!pinned) return;
+        if (!was.isConnected) { if (pinned.isConnected) geoTo(pinned, 0); pinned = null; return; }
+        geoTo(pinned, geoOff(pinned) + x0 - rectOf(was).left); requestAnimationFrame(hold);
+      })();
+      return 'wait';
+    }
+    function into() { if (!next) return ''; next.scrollIntoView({ block: 'nearest', inline: right ? 'end' : 'start', behavior: 'instant' }); return 'wait'; }
+    var ways = [['scroll', scrollIt(/auto|scroll/)], ['shift', shift], ['arrow', arrow], ['hidden scroll', scrollIt(/hidden|clip/)], ['into view', into]];
+    function moved() { return !was.isConnected || Math.abs(rectOf(was).left - geoOff(pinned) - raw0) > 8 || geoTitles(row).length > list.length; }
+    function land() {
+      var hold = pinned; pinned = null; geoBusy = false; nfUnhover(row);
       if (cur !== was && was.isConnected) return;   // the highlight was moved meanwhile
+      if (was.isConnected) {
+        cur = was; var l = geoTitles(row), el = l[l.indexOf(was) + sign], st = el && geoStrip(was, el);
+        if (el) { focus(el); if (st && !geoShown(el, clip)) { geoBusy = true; slideStrip(st, el, l); } return; }
+      }
+      if (hold && hold.isConnected) geoTo(hold, 0);
       var base = was.isConnected ? was : null, r = row.isConnected ? row : null;
-      if (next && next.isConnected && rectOf(next).width > 0 && rectOf(next).right > 0 && rectOf(next).left < window.innerWidth) { focus(next); return; }
       var pool = candidates().filter(function (e) { var q = rectOf(e); return (r ? r.contains(e) : q.top < lastRect.bottom && q.bottom > lastRect.top) && q.left >= 0 && q.right <= window.innerWidth && q.height > lastRect.height * 0.6 && e !== base; });
       pool.sort(function (m, n) { return (rectOf(m).left - rectOf(n).left) * sign; });
       var fresh = pool.filter(function (e) { return seen.indexOf(geoKey(e)) < 0; })[0];
       if (base && fresh && (rectOf(fresh).left - rectOf(base).left) * sign <= 0) fresh = null;
       if (fresh) focus(fresh);
-      else if (base) { if (dir === 'left') openMenu(); else focus(base); }   // the row's very end
+      else if (base) { if (!right) openMenu(); else focus(base); }   // the row's very end
       else if (pool[0]) focus(pool[0]);
     }
     function go(k) {
-      if (cur !== was && was.isConnected) { geoBusy = false; return; }
+      if (cur !== was && was.isConnected) { pinned = null; geoBusy = false; return; }
       if (k >= ways.length) {
-        geoBusy = false; geoLog(dir + ' did not move, next ' + (next ? 'known' : 'none'), row);
-        if (dir === 'left' && !next) openMenu();
+        pinned = null; geoBusy = false; nfUnhover(row);
+        if (next) geoLog(dir + ' did not move', row); else if (!right) openMenu();
         return;
       }
-      if (!ways[k][1]()) { go(k + 1); return; }
-      var n = 0; (function wait() { if (moved()) setTimeout(function () { land(ways[k][0]); }, ways[k][0] === 'arrow' ? 600 : 60); else if (++n > 7) go(k + 1); else setTimeout(wait, 100); })();
+      var how = ways[k][1]();
+      if (!how) { go(k + 1); return; }
+      if (how === 'done' || next) geoOnce(ways[k][0], row);
+      if (how === 'done') return;
+      var n = 0; (function wait() { if (moved()) setTimeout(land, ways[k][0] === 'arrow' ? 600 : 60); else if (++n > 7) { pinned = null; go(k + 1); } else setTimeout(wait, 100); })();
     }
-    geoBusy = true;
-    // the arrows may appear only while the pointer is over the row
-    try { var o = { bubbles: true, clientX: x0 + 20, clientY: rectOf(cur).top + 20 }; cur.dispatchEvent(new MouseEvent('mouseover', o)); cur.dispatchEvent(new MouseEvent('mousemove', o)); } catch (x) { }
-    setTimeout(function () { go(0); }, 90);
+    geoBusy = true; nfBusy = Math.max(nfBusy, Date.now() + 500);
+    // no title is under a pretend mouse here, only the row: its arrows appear without a title's preview
+    if (!next) try { row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: x0 + 20, clientY: rectOf(row).top + 2 })); } catch (x) { }
+    if (next) go(0); else setTimeout(function () { nfBusy = Date.now() + 1800; go(0); }, 90);
     return true;
+  }
+  function nfUnhover(row) { try { row.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })); } catch (x) { } }
+  // For the log, once per way: how this Netflix moves its rows.
+  var geoSaid = {};
+  function geoOnce(way, row) { if (!geoSaid[way]) { geoSaid[way] = 1; geoLog('slid by ' + way, row); } }
+
+  // While the remote's keys are used the page must not see the mouse pointer resting on it: when a row slides under it
+  // Netflix would open that title's preview. A real move of the mouse (or the phone's mouse pad) gives it back.
+  var keysUsed = false, ourFocus = false, px = null, py = null;
+  if (NF) {
+    ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'pointermove', 'mousemove'].forEach(function (t) {
+      window.addEventListener(t, function (e) {
+        if (!e.isTrusted) return;
+        var same = px === null || (e.screenX === px && e.screenY === py);
+        px = e.screenX; py = e.screenY;
+        if (!same) keysUsed = false;
+        if (keysUsed && !watching()) e.stopImmediatePropagation();
+      }, true);
+    });
+    // The highlight's own focus is not told to the page either: it opens previews and pages rows on focus.
+    ['focus', 'focusin'].forEach(function (t) { window.addEventListener(t, function (e) { if (ourFocus && e.target !== window) e.stopImmediatePropagation(); }, true); });
+    window.addEventListener('keydown', function (e) {
+      if (!/^(Arrow|Enter)/.test(e.key) || keysUsed || watching()) return;
+      keysUsed = true;
+      try { var h = document.querySelectorAll(':hover'), t = h[h.length - 1]; if (t) t.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })); } catch (x) { }
+    }, true);
   }
   function rowStep(dir) {
     if (!cur) return false;
