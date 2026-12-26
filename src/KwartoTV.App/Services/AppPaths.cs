@@ -16,8 +16,14 @@ public static class AppPaths
 
     public static void Ensure() => Directory.CreateDirectory(Root);
 
+    private static readonly object LogGate = new();
+
+    /// <summary>Adds a line to the log. One at a time: two writers at once (the channel check runs 8) lost lines.</summary>
     public static void LogLine(string text)
     {
-        try { File.AppendAllText(Log, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {text}{Environment.NewLine}"); } catch { }
+        lock (LogGate)
+        {
+            try { File.AppendAllText(Log, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {text}{Environment.NewLine}"); } catch { }
+        }
     }
 }

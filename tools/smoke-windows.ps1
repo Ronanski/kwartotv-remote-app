@@ -106,7 +106,8 @@ Keys "{DOWN}{DOWN}{DOWN}"
 Shot "01d-channel-row-by-dpad"
 Keys "{ENTER}"
 Start-Sleep -Seconds 6
-Check ((Get-Content (Join-Path $data "log.txt") -Raw) -match "player: opening ") "d-pad: down to a channel row and OK plays it"
+# The first row can be the YouTube channel (its row is there or not yet, by how fast the channel check is): it plays too.
+Check ((Get-Content (Join-Path $data "log.txt") -Raw) -match "player: opening |youtube channel: ") "d-pad: down to a channel row and OK plays it"
 Keys "{ESC}"
 Start-Sleep -Seconds 1
 Keys "{DOWN}{DOWN}"

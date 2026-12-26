@@ -8,8 +8,10 @@ namespace KwartoTV.App.Views;
 public abstract class PageBase : UserControl
 {
     protected readonly MainWindow Shell;
-    protected readonly ScrollViewer Scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Padding = new Thickness(UiKit.PageX, 0, UiKit.PageX, 64) };
-    protected readonly StackPanel Body = new();
+    protected readonly ScrollViewer Scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+    // The page margins are on the content, not the scroller's padding: a scroller cuts at its padding, which cut the
+    // outline of a selected card or button at the page's edge.
+    protected readonly StackPanel Body = new() { Margin = new Thickness(UiKit.PageX, 0, UiKit.PageX, 64) };
 
     protected PageBase(MainWindow shell)
     {
